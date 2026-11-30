@@ -170,6 +170,64 @@ describe("buildReport with diagnostics (DAPPMANAGER 10.0.53)", () => {
   });
 });
 
+describe("buildReport: the boot before this one and crash dumps (DAPPMANAGER 10.0.63)", () => {
+  const withHost = host => {
+    const input = JSON.parse(JSON.stringify(ticket0928));
+    Object.assign(input.diagnostics.host, host);
+    return buildReport({ ...input, now: ticket0928.now, ready: true });
+  };
+
+  it("an older DAPPMANAGER sends neither: nothing printed", () => {
+    const r = buildReport({ ...ticket0928, ready: true });
+    expect(r).not.toContain("boot before this one");
+    expect(r).not.toContain("crash dumps");
+  });
+
+  it("a boot that did not shut down properly, its kernel lines and the crash dumps", () => {
+    const r = withHost({
+      dmesg: { oom: [], hardware: [], network: [], nic: ["[Wed Oct 14 10:50:00 2026] NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"] },
+      previousBoot: {
+        startedAt: "2026-10-12T08:00:00.000Z",
+        endedAt: "2026-10-14T05:59:58.000Z",
+        cleanShutdown: false,
+        oom: [],
+        hardware: [],
+        network: [],
+        nic: ["2026-10-14T07:40:00+02:00 AVADO kernel: NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"],
+        crash: [],
+        lastLines: ["2026-10-14T07:40:00+02:00 AVADO kernel: NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out", "2026-10-14T07:59:58+02:00 AVADO kernel: r8169 0000:02:00.0 enp2s0: Link is Down"],
+      },
+      crashDumps: {
+        files: [{ savedAt: "2026-10-13T10:00:00.000Z", file: "/sys/fs/pstore/dmesg-efi-176037840001001" }],
+        lastLines: ["Panic#1 Part1", "<0>[ 9000.123456] Kernel panic - not syncing: Fatal exception in interrupt"],
+      },
+    });
+    expect(r).toContain("- kernel log, network card: 1 line\n    [Wed Oct 14 10:50:00 2026] NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out");
+    expect(r).toContain(
+      [
+        "- boot before this one: 2026-10-12T08:00:00.000Z to 2026-10-14T05:59:58.000Z, did NOT shut down properly (power cut, or it froze and was switched off)",
+        "    kernel log, network card: 1 line",
+        "      2026-10-14T07:40:00+02:00 AVADO kernel: NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out",
+        "    its last kernel lines:",
+        "      2026-10-14T07:40:00+02:00 AVADO kernel: NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out",
+        "      2026-10-14T07:59:58+02:00 AVADO kernel: r8169 0000:02:00.0 enp2s0: Link is Down",
+        "- crash dumps: 1",
+        "    2026-10-13T10:00:00.000Z /sys/fs/pstore/dmesg-efi-176037840001001",
+        "    Panic#1 Part1",
+        "    <0>[ 9000.123456] Kernel panic - not syncing: Fatal exception in interrupt",
+      ].join("\n")
+    );
+    const found = r.slice(r.indexOf("What we found"), r.indexOf("\nVersions"));
+    expect(found).toContain('- [critical] Before the last restart the network card stopped working: "NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"');
+  });
+
+  it("no earlier boot in the journal, no crash dumps, a proper shutdown", () => {
+    expect(withHost({ previousBoot: null, crashDumps: null })).toContain("- boot before this one: not in the journal\n- crash dumps: none");
+    const r = withHost({ previousBoot: { startedAt: null, endedAt: "2026-10-14T05:59:58.000Z", cleanShutdown: true, lastLines: [] }, crashDumps: null });
+    expect(r).toContain("- boot before this one: ? to 2026-10-14T05:59:58.000Z, shut down properly\n    its last kernel lines: none\n- crash dumps: none");
+  });
+});
+
 describe("buildReport without diagnostics", () => {
   it("an older DAPPMANAGER: one line under Box", () => {
     const r = buildReport({

@@ -7,6 +7,8 @@ import { ticket0928, healthy, PLANTED_SECRETS } from "health/__tests__/fixtures-
 
 const { saveAs } = vi.hoisted(() => ({ saveAs: vi.fn() }));
 vi.mock("file-saver", () => ({ saveAs }));
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock("react-toastify", () => ({ toast }));
 vi.mock("health/HealthProvider", () => ({
   useHealth: () => ({ allFindings: ticket0928.findings, verdict: ticket0928.verdict, ready: true }),
 }));
@@ -91,6 +93,25 @@ describe("ReportPanel", () => {
     });
     expect(text).toContain("\nProcesses\n");
     expect(text).toContain("\nLogs\n");
+  });
+
+  it("Copy works on http://my.ava.do, where the browser has no navigator.clipboard", async () => {
+    // jsdom, like the box's http page: no navigator.clipboard, not a secure context
+    expect(navigator.clipboard).toBeUndefined();
+    let copied = null;
+    document.execCommand = vi.fn(cmd => {
+      // copyText's hidden textarea, still in the page while it copies
+      const area = document.querySelector("textarea[readonly]");
+      copied = cmd === "copy" && area ? area.value : null;
+      return true;
+    });
+    renderPanel({ fetchDiagnosticsImpl: async () => ticket0928.diagnostics });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Copy report" })).not.toBeDisabled());
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy report" })));
+    expect(document.execCommand).toHaveBeenCalledWith("copy");
+    expect(copied).toContain("\nProcesses\n");
+    expect(toast).toHaveBeenLastCalledWith("Report copied");
+    delete document.execCommand;
   });
 
   it("Email support keeps the short body", async () => {

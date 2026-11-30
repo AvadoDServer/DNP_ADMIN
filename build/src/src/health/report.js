@@ -59,9 +59,55 @@ function boxLines(d) {
       lines.push(`- kernel log, ${label}: ${found.length ? `${found.length} line${found.length === 1 ? "" : "s"}` : "nothing"}`);
       for (const l of found) lines.push(`    ${logLine(l)}`);
     }
+    const nic = Array.isArray(dmesg.nic) ? dmesg.nic : [];
+    if (nic.length) {
+      lines.push(`- kernel log, network card: ${nic.length} line${nic.length === 1 ? "" : "s"}`);
+      for (const l of nic) lines.push(`    ${logLine(l)}`);
+    }
+    // DAPPMANAGER 10.0.63 and newer: null when there is nothing to say
+    if (h.previousBoot !== undefined) lines.push(...previousBootLines(h.previousBoot));
+    if (h.crashDumps !== undefined) lines.push(...crashDumpLines(h.crashDumps));
   }
   if (Array.isArray(d.errors) && d.errors.length) lines.push(`- could not read: ${d.errors.map(scrub).join("; ")}`);
   lines.push(`- collected at ${or(d.collectedAt)} in ${or(d.durationMs)} ms`);
+  return lines;
+}
+
+const PREVIOUS_BOOT_KINDS = [
+  ["crash", "crash or freeze"],
+  ["nic", "network card"],
+  ["hardware", "hardware"],
+  ["oom", "out of memory"],
+  ["network", "network"],
+];
+
+function previousBootLines(p) {
+  if (!p) return ["- boot before this one: not in the journal"];
+  const how =
+    p.cleanShutdown === true
+      ? "shut down properly"
+      : p.cleanShutdown === false
+        ? "did NOT shut down properly (power cut, or it froze and was switched off)"
+        : "not known how it ended";
+  const lines = [`- boot before this one: ${or(p.startedAt)} to ${or(p.endedAt)}, ${how}`];
+  for (const [key, label] of PREVIOUS_BOOT_KINDS) {
+    const found = Array.isArray(p[key]) ? p[key] : [];
+    if (!found.length) continue;
+    lines.push(`    kernel log, ${label}: ${found.length} line${found.length === 1 ? "" : "s"}`);
+    for (const l of found) lines.push(`      ${logLine(l)}`);
+  }
+  const last = Array.isArray(p.lastLines) ? p.lastLines : [];
+  lines.push(last.length ? "    its last kernel lines:" : "    its last kernel lines: none");
+  for (const l of last) lines.push(`      ${logLine(l)}`);
+  return lines;
+}
+
+function crashDumpLines(c) {
+  const files = c && Array.isArray(c.files) ? c.files : [];
+  if (!files.length) return ["- crash dumps: none"];
+  const lines = [`- crash dumps: ${files.length >= 5 ? "the newest 5" : files.length}`];
+  for (const f of files) lines.push(`    ${or(f && f.savedAt)} ${or(f && f.file)}`);
+  for (const l of (c.lastLines || []).slice(0, 15)) lines.push(`    ${logLine(l)}`);
   return lines;
 }
 

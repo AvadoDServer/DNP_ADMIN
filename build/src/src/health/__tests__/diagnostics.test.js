@@ -1,4 +1,4 @@
-import { deriveProblems, scrub, lastError, clip, formatDuration, storeCause, processesDown } from "health/diagnostics";
+import { deriveProblems, scrub, lastError, clip, formatDuration, storeCause, processesDown, shortTime, kernelText } from "health/diagnostics";
 import { ticket0928, healthy, tekuOptionCrash } from "./fixtures-diagnostics";
 
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -154,6 +154,114 @@ describe("deriveProblems, one rule at a time", () => {
     expect(t).toContain("The network link went down and up 3 times");
     expect(t).toContain("nvme Composite is at 84.9 °C");
     expect(t).toContain("The box is out of memory (900 MB of 31862 MB free, swap 950 of 976 MB used)");
+  });
+
+  // DAPPMANAGER 10.0.63: how the boot before this one ended
+  const booted = hours => {
+    const d = box();
+    d.host.uptimeSeconds = hours * 3600;
+    d.host.bootedAt = new Date(NOW.getTime() - hours * 3600 * 1000).toISOString();
+    return d;
+  };
+  const prevBoot = extra => ({
+    startedAt: "2026-10-12T08:00:00.000Z",
+    endedAt: "2026-10-14T05:59:58.000Z",
+    cleanShutdown: false,
+    oom: [],
+    hardware: [],
+    network: [],
+    nic: [],
+    crash: [],
+    lastLines: [],
+    ...extra,
+  });
+
+  it("a restart after the box went off without shutting down, or after a proper shutdown", () => {
+    const d = booted(3);
+    d.host.previousBoot = prevBoot();
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "warning",
+        text: "The box restarted 3 h ago after it went off without shutting down (a power cut, or it froze and was switched off); its log ends at 2026-10-14 05:59 UTC",
+        appId: undefined,
+      },
+    ]);
+    d.host.previousBoot = prevBoot({ cleanShutdown: true });
+    expect(texts(problems(d, [], pkgs))).toEqual([
+      "The box restarted 3 h ago without a reboot from the AVADO dashboard (a reboot from the terminal or the power button)",
+    ]);
+    // the dashboard's Restart explains it either way
+    const asked = [{ timestamp: new Date(NOW.getTime() - 3 * 3600 * 1000 - 60 * 1000).toISOString(), event: "rebootHost", level: "info" }];
+    expect(problems(d, asked, pkgs)).toEqual([]);
+    // no earlier boot in the journal: as before
+    d.host.previousBoot = null;
+    expect(texts(problems(d, [], pkgs))[0]).toContain("(power loss, crash or a reboot from the terminal)");
+  });
+
+  it("what the kernel said before the last restart; old news after a week", () => {
+    const d = booted(30);
+    d.host.previousBoot = prevBoot({
+      crash: ["2026-10-14T07:55:00+02:00 AVADO kernel: watchdog: BUG: soft lockup - CPU#2 stuck for 22s! [java:4242]"],
+      nic: ["2026-10-14T07:40:00+02:00 AVADO kernel: NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"],
+      hardware: ["2026-10-14T07:41:00+02:00 AVADO kernel: nvme nvme0: I/O 12 QID 3 timeout, reset controller"],
+      oom: ["2026-10-14T07:50:00+02:00 AVADO kernel: Out of memory: Killed process 4242 (java)"],
+      network: ["a: Link is Down", "a: Link is Up", "a: Link is Down"],
+    });
+    expect(problems(d, [], pkgs)).toEqual([
+      { severity: "critical", text: 'Before the last restart the kernel crashed or froze: "watchdog: BUG: soft lockup - CPU#2 stuck for 22s! [java:4242]"', appId: undefined },
+      { severity: "critical", text: 'Before the last restart the network card stopped working: "NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"', appId: undefined },
+      { severity: "critical", text: 'Before the last restart the kernel reported hardware errors: "nvme nvme0: I/O 12 QID 3 timeout, reset controller"', appId: undefined },
+      { severity: "warning", text: "Before the last restart the system killed processes for lack of memory (1 time in the kernel log)", appId: undefined },
+      { severity: "warning", text: "Before the last restart the network link went down and up 3 times", appId: undefined },
+    ]);
+    const old = booted(8 * 24);
+    old.host.previousBoot = d.host.previousBoot;
+    expect(problems(old, [], pkgs).map(p => p.severity)).toEqual(["info", "info", "info", "info", "info"]);
+    // a proper shutdown with nothing in its kernel log: nothing to say
+    const clean = booted(30);
+    clean.host.previousBoot = prevBoot({ cleanShutdown: true });
+    expect(problems(clean, [], pkgs)).toEqual([]);
+  });
+
+  it("a frozen network card in this boot's kernel log", () => {
+    const d = box();
+    d.host.dmesg = { oom: [], hardware: [], network: [], nic: ["[Wed Oct 14 10:50:00 2026] NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"] };
+    expect(problems(d, [], pkgs)).toEqual([
+      { severity: "critical", text: 'The network card stopped working: "[Wed Oct 14 10:50:00 2026] NETDEV WATCHDOG: enp2s0 (r8169): transmit queue 0 timed out"', appId: undefined },
+    ]);
+  });
+
+  it("crash dumps the kernel saved: a warning for a recent one, info for old ones", () => {
+    const d = box();
+    const day = 86400 * 1000;
+    const file = (daysAgo, i) => ({ savedAt: new Date(NOW.getTime() - daysAgo * day).toISOString(), file: `/sys/fs/pstore/dmesg-efi-${i}` });
+    d.host.crashDumps = {
+      files: [file(40, 1), file(2, 2)],
+      lastLines: ["Panic#1 Part1", "<0>[ 9000.123456] Kernel panic - not syncing: Fatal exception in interrupt"],
+    };
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "warning",
+        text: `The kernel saved 2 crash reports, the newest on ${shortTime(file(2, 2).savedAt)}: "Kernel panic - not syncing: Fatal exception in interrupt"`,
+        appId: undefined,
+      },
+    ]);
+    d.host.crashDumps = { files: [file(60, 1), file(50, 2), file(45, 3), file(40, 4), file(35, 5)], lastLines: [] };
+    expect(problems(d, [], pkgs)).toEqual([
+      { severity: "info", text: `The kernel saved 5 or more crash reports, the newest on ${shortTime(file(35, 5).savedAt)}`, appId: undefined },
+    ]);
+    d.host.crashDumps = { files: [{ savedAt: null, file: "/sys/fs/pstore/dmesg-efi-1" }], lastLines: [] };
+    expect(texts(problems(d, [], pkgs))).toEqual(["The kernel saved a crash report"]);
+    d.host.crashDumps = null;
+    expect(problems(d, [], pkgs)).toEqual([]);
+  });
+
+  it("shortTime and kernelText", () => {
+    expect(shortTime("2026-11-30T05:59:58.000Z")).toBe("2026-11-30 05:59 UTC");
+    expect(shortTime("nonsense")).toBe("nonsense");
+    expect(kernelText("2026-11-30T07:55:00+02:00 AVADO kernel: watchdog: BUG: soft lockup")).toBe("watchdog: BUG: soft lockup");
+    expect(kernelText("2026-10-20T22:34:36+0200 AVADO kernel: r8169 0000:02:00.0 enp2s0: Link is Down")).toBe("r8169 0000:02:00.0 enp2s0: Link is Down");
+    expect(kernelText("<4>[ 9000.100000] RIP: 0010:net_rx_action+0x29f/0x3c0")).toBe("RIP: 0010:net_rx_action+0x29f/0x3c0");
   });
 
   it("the clients' own view", () => {
