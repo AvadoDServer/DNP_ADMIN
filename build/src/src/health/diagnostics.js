@@ -62,6 +62,24 @@ const stripTimestamps = line =>
     .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z?\s+/, "")
     .replace(/^\d{4}-\d\d-\d\d[ T][\d:.,]+(\+\d\d:\d\d)?\s+/, "");
 
+const times = n => `${n} time${n === 1 ? "" : "s"}`;
+
+// "2026-11-30T05:59:58.000Z" -> "2026-11-30 05:59 UTC"
+export function shortTime(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC` : String(iso);
+}
+
+// A kernel line without its journal prefix ("2026-11-30T07:55:00+02:00 AVADO
+// kernel: ") or its crash-dump prefix ("<0>[ 9000.123456] ")
+export const kernelText = line =>
+  String(line)
+    .replace(/^\d{4}-\d\d-\d\dT\S+\s+\S+\s+kernel:\s*/, "")
+    .replace(/^<\d>\[\s*[\d.]+\]\s*/, "");
+
+// The line of a crash dump that says what happened
+const CRASH_DUMP_CAUSE = /Kernel panic|BUG:|Oops:|Hardware Error|Machine check|watchdog/i;
+
 // Keeps the start and the end (where the cause usually is) of a long line.
 export function clip(text, max = LAST_ERROR_MAX) {
   const s = String(text);
@@ -288,21 +306,55 @@ export function deriveProblems(diagnostics, packages, userActionLogs, now = new 
     const bootedAt = Date.parse(host.bootedAt) || (up != null ? now.getTime() - up * 1000 : NaN);
     // rebootHost (the AVADO dashboard's Restart) is in the activity log from
     // DAPPMANAGER 10.0.53, a moment before the boot it causes
+    // How the boot before this one ended (DAPPMANAGER 10.0.63; undefined before)
+    const prev = host.previousBoot && typeof host.previousBoot === "object" ? host.previousBoot : null;
     if (up != null && up < 86400) {
       const asked = (userActionLogs || []).some(l => {
         const t = Date.parse(l && l.timestamp);
         return /^rebootHost\b/.test(String((l && l.event) || "")) && t >= bootedAt - REBOOT_EXPLAINS_MS && t <= bootedAt + 5 * 60 * 1000;
       });
+      const ago = formatDuration(up);
       if (!asked)
         add(
           up < 6 * 3600 ? "warning" : "info",
-          `The box restarted ${formatDuration(up)} ago without a reboot from the AVADO dashboard (power loss, crash or a reboot from the terminal)`
+          prev && prev.cleanShutdown === false
+            ? `The box restarted ${ago} ago after it went off without shutting down (a power cut, or it froze and was switched off)` +
+                (prev.endedAt ? `; its log ends at ${shortTime(prev.endedAt)}` : "")
+            : prev && prev.cleanShutdown === true
+              ? `The box restarted ${ago} ago without a reboot from the AVADO dashboard (a reboot from the terminal or the power button)`
+              : `The box restarted ${ago} ago without a reboot from the AVADO dashboard (power loss, crash or a reboot from the terminal)`
         );
     }
     const dmesg = host.dmesg || {};
-    if ((dmesg.oom || []).length) add("warning", `The system killed processes for lack of memory (${dmesg.oom.length} times in the kernel log)`);
+    if ((dmesg.nic || []).length) add("critical", `The network card stopped working: "${clip(scrub(dmesg.nic[0]))}"`);
+    if ((dmesg.oom || []).length) add("warning", `The system killed processes for lack of memory (${times(dmesg.oom.length)} in the kernel log)`);
     if ((dmesg.hardware || []).length) add("critical", `Kernel reports hardware errors: "${clip(scrub(dmesg.hardware[0]))}"`);
     if ((dmesg.network || []).length >= 3) add("warning", `The network link went down and up ${dmesg.network.length} times`);
+    // What the kernel said before the last restart; old news after a week
+    if (prev) {
+      const sev = s => (up == null || up < 7 * 86400 ? s : "info");
+      const quote = list => `"${clip(scrub(kernelText(list[0])))}"`;
+      if ((prev.crash || []).length) add(sev("critical"), `Before the last restart the kernel crashed or froze: ${quote(prev.crash)}`);
+      if ((prev.nic || []).length) add(sev("critical"), `Before the last restart the network card stopped working: ${quote(prev.nic)}`);
+      if ((prev.hardware || []).length) add(sev("critical"), `Before the last restart the kernel reported hardware errors: ${quote(prev.hardware)}`);
+      if ((prev.oom || []).length)
+        add(sev("warning"), `Before the last restart the system killed processes for lack of memory (${times(prev.oom.length)} in the kernel log)`);
+      if ((prev.network || []).length >= 3) add(sev("warning"), `Before the last restart the network link went down and up ${prev.network.length} times`);
+    }
+    // Crash dumps the kernel saved (EFI pstore); a warning for one under 30 days old
+    const dumps = host.crashDumps && Array.isArray(host.crashDumps.files) && host.crashDumps.files.length ? host.crashDumps : null;
+    if (dumps) {
+      const n = dumps.files.length;
+      const newest = dumps.files[n - 1] || {};
+      const at = Date.parse(newest.savedAt);
+      const what = (dumps.lastLines || []).find(l => CRASH_DUMP_CAUSE.test(l));
+      add(
+        Number.isFinite(at) && now.getTime() - at < 30 * 86400 * 1000 ? "warning" : "info",
+        `The kernel saved ${n >= 5 ? "5 or more crash reports" : n === 1 ? "a crash report" : `${n} crash reports`}` +
+          (Number.isFinite(at) ? `, the newest on ${shortTime(newest.savedAt)}` : "") +
+          (what ? `: "${clip(scrub(kernelText(what)))}"` : "")
+      );
+    }
     for (const t of host.temperatures || []) if (t && num(t.celsius) >= 80) add("warning", `${t.name} is at ${t.celsius} °C`);
     const total = num(host.memTotalMB);
     const avail = num(host.memAvailableMB);
