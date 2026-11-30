@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { saveAs } from "file-saver";
+import copyText from "utils/copyText";
 import { toast } from "react-toastify";
 import Card from "components/ui/Card";
 import Button from "components/ui/Button";
@@ -111,7 +112,8 @@ export default function ReportPanel({
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(report);
+      // navigator.clipboard is missing on http://my.ava.do: copyText falls back
+      await copyText(report);
       toast("Report copied");
     } catch (e) {
       toast("Could not copy the report. Try downloading it instead.");
