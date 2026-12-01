@@ -70,6 +70,8 @@ function boxLines(d, beforeStop) {
     // DAPPMANAGER 10.0.64 and newer
     if (h.nvme !== undefined) lines.push(...nvmeLines(h.nvme));
     if (h.lvm !== undefined) lines.push(...lvmLines(h.lvm));
+    // DAPPMANAGER 10.0.65 and newer
+    if (h.clock !== undefined) lines.push(clockLine(h.clock));
   }
   if (Array.isArray(d.errors) && d.errors.length) lines.push(`- could not read: ${d.errors.map(scrub).join("; ")}`);
   lines.push(`- collected at ${or(d.collectedAt)} in ${or(d.durationMs)} ms`);
@@ -216,6 +218,19 @@ function lvmLines(volumes) {
     lines.push(`    ${v.vg}/${v.lv} ${or(v.segtype)} on ${devices.join(", ") || "?"}${note}`);
   }
   return lines;
+}
+
+function clockLine(c) {
+  if (!c) return "- clock: not read";
+  const off = c.offsetAtBootSeconds;
+  const start =
+    typeof off !== "number"
+      ? "not known how far off it was when the box started"
+      : off === 0
+        ? "right when the box started"
+        : `${formatDuration(Math.abs(off))} ${off > 0 ? "fast" : "slow"} when the box started`;
+  const rtc = c.rtcLocal === true ? "hardware clock in local time" : c.rtcLocal === false ? "hardware clock in UTC" : "hardware clock mode not known";
+  return `- clock: ${start}, ${rtc}, network time ${c.synced ? "synced" : "not synced (or not known)"}`;
 }
 
 function networkLines(n) {

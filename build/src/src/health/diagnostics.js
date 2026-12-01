@@ -383,6 +383,16 @@ export function deriveProblems(diagnostics, packages, userActionLogs, now = new 
       if (used != null && used >= 90) add(used >= 100 ? "critical" : "warning", `${disk} has used ${used}% of its rated life`);
       if (num(sm.criticalTempMinutes) > 0) add("warning", `${disk} has spent ${sm.criticalTempMinutes} minutes above its critical temperature`);
     }
+    // How far the clock was off when the box started (DAPPMANAGER 10.0.65)
+    const offset = num(host.clock && host.clock.offsetAtBootSeconds);
+    if (offset != null && Math.abs(offset) >= 30) {
+      const by = `${formatDuration(Math.abs(offset))} ${offset > 0 ? "fast" : "slow"}`;
+      add(
+        Math.abs(offset) >= 120 ? "warning" : "info",
+        `The box's clock was ${by} when it started: its hardware clock is off, so after every restart the time is wrong until network time corrects it` +
+          (offset > 0 ? `, and Prometheus throws away its data for about ${formatDuration(offset)}` : "")
+      );
+    }
     for (const t of host.temperatures || []) if (t && num(t.celsius) >= 80) add("warning", `${t.name} is at ${t.celsius} °C`);
     const total = num(host.memTotalMB);
     const avail = num(host.memAvailableMB);

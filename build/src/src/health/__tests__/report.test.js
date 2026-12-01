@@ -357,6 +357,21 @@ describe("buildReport: NVMe drives and the disk layout (DAPPMANAGER 10.0.64)", (
     );
   });
 
+  it("the clock: how far off it was when the box started (DAPPMANAGER 10.0.65)", () => {
+    expect(withHost({ clock: { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true } })).toContain(
+      "- clock: 52 min fast when the box started, hardware clock in local time, network time synced\n"
+    );
+    expect(withHost({ clock: { offsetAtBootSeconds: -90, rtcLocal: false, synced: null } })).toContain(
+      "- clock: 1 min slow when the box started, hardware clock in UTC, network time not synced (or not known)\n"
+    );
+    expect(withHost({ clock: { offsetAtBootSeconds: 0, rtcLocal: null, synced: true } })).toContain(
+      "- clock: right when the box started, hardware clock mode not known, network time synced\n"
+    );
+    expect(withHost({ clock: { offsetAtBootSeconds: null, rtcLocal: true, synced: true } })).toContain("- clock: not known how far off it was when the box started,");
+    expect(withHost({ clock: null })).toContain("- clock: not read\n");
+    expect(buildReport({ ...ticket0928, ready: true })).not.toContain("- clock:");
+  });
+
   it("no NVMe drive, no LVM, APST off; an older DAPPMANAGER prints nothing", () => {
     expect(withHost({ nvme: null, lvm: null })).toContain("- NVMe drives: none found\n- disk layout: no LVM volumes");
     expect(withHost({ nvme: { apstMaxLatencyUs: 0, drives: [{ name: "nvme0", state: "live", smart: { ...SMART, criticalWarning: 12, passed: false }, smartError: null }] } })).toContain(

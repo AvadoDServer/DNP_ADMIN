@@ -286,6 +286,32 @@ describe("deriveProblems, one rule at a time", () => {
     ]);
   });
 
+  it("a clock that was off when the box started: a warning from 2 minutes, info from 30 s", () => {
+    const d = box();
+    d.host.clock = { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true };
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "warning",
+        text: "The box's clock was 52 min fast when it started: its hardware clock is off, so after every restart the time is wrong until network time corrects it, and Prometheus throws away its data for about 52 min",
+        appId: undefined,
+      },
+    ]);
+    d.host.clock.offsetAtBootSeconds = -45;
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "info",
+        text: "The box's clock was 45 s slow when it started: its hardware clock is off, so after every restart the time is wrong until network time corrects it",
+        appId: undefined,
+      },
+    ]);
+    for (const offsetAtBootSeconds of [0, 29, -29, null]) {
+      d.host.clock.offsetAtBootSeconds = offsetAtBootSeconds;
+      expect(problems(d, [], pkgs)).toEqual([]);
+    }
+    d.host.clock = null;
+    expect(problems(d, [], pkgs)).toEqual([]);
+  });
+
   it("shortTime and kernelText", () => {
     expect(shortTime("2026-11-30T05:59:58.000Z")).toBe("2026-11-30 05:59 UTC");
     expect(shortTime("nonsense")).toBe("nonsense");
