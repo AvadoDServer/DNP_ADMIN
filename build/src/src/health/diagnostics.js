@@ -78,6 +78,20 @@ export const kernelText = line =>
     .replace(/^<\d>\[\s*[\d.]+\]\s*/, "");
 
 // The line of a crash dump that says what happened
+// The NVMe "critical warning" bits, in plain words
+const NVME_WARNINGS = [
+  [0x01, "its spare space is nearly used up"],
+  [0x02, "its temperature is outside its safe range"],
+  [0x04, "it is wearing out (media errors)"],
+  [0x08, "it has switched itself to read-only"],
+  [0x10, "its backup power failed"],
+  [0x20, "its persistent memory is read-only"],
+];
+export function nvmeWarningText(bits) {
+  const said = NVME_WARNINGS.filter(([bit]) => bits & bit).map(([, text]) => text);
+  return said.length ? said.join(", ") : "its own health check failed";
+}
+
 const CRASH_DUMP_CAUSE = /Kernel panic|BUG:|Oops:|Hardware Error|Machine check|watchdog/i;
 
 // Keeps the start and the end (where the cause usually is) of a long line.
@@ -354,6 +368,20 @@ export function deriveProblems(diagnostics, packages, userActionLogs, now = new 
           (Number.isFinite(at) ? `, the newest on ${shortTime(newest.savedAt)}` : "") +
           (what ? `: "${clip(scrub(kernelText(what)))}"` : "")
       );
+    }
+    // NVMe drives (DAPPMANAGER 10.0.64): their own health record
+    for (const dr of host.nvme && Array.isArray(host.nvme.drives) ? host.nvme.drives : []) {
+      if (!dr || !dr.name) continue;
+      const disk = `The disk ${dr.name}${dr.model ? ` (${dr.model})` : ""}`;
+      if (dr.state && dr.state !== "live") add("critical", `${disk} is not working (state: ${dr.state})`);
+      const sm = dr.smart;
+      if (!sm) continue;
+      const warning = num(sm.criticalWarning) || 0;
+      if (sm.passed === false || warning) add("critical", `${disk} reports that it is failing: ${nvmeWarningText(warning)}`);
+      if (num(sm.mediaErrors) > 0) add("warning", `${disk} could not read or write parts of its storage (${sm.mediaErrors} media errors)`);
+      const used = num(sm.percentUsed);
+      if (used != null && used >= 90) add(used >= 100 ? "critical" : "warning", `${disk} has used ${used}% of its rated life`);
+      if (num(sm.criticalTempMinutes) > 0) add("warning", `${disk} has spent ${sm.criticalTempMinutes} minutes above its critical temperature`);
     }
     for (const t of host.temperatures || []) if (t && num(t.celsius) >= 80) add("warning", `${t.name} is at ${t.celsius} °C`);
     const total = num(host.memTotalMB);

@@ -67,6 +67,9 @@ function boxLines(d, beforeStop) {
     // DAPPMANAGER 10.0.63 and newer: null when there is nothing to say
     if (h.previousBoot !== undefined) lines.push(...previousBootLines(h.previousBoot, beforeStop));
     if (h.crashDumps !== undefined) lines.push(...crashDumpLines(h.crashDumps));
+    // DAPPMANAGER 10.0.64 and newer
+    if (h.nvme !== undefined) lines.push(...nvmeLines(h.nvme));
+    if (h.lvm !== undefined) lines.push(...lvmLines(h.lvm));
   }
   if (Array.isArray(d.errors) && d.errors.length) lines.push(`- could not read: ${d.errors.map(scrub).join("; ")}`);
   lines.push(`- collected at ${or(d.collectedAt)} in ${or(d.durationMs)} ms`);
@@ -164,6 +167,54 @@ function crashDumpLines(c) {
   const lines = [`- crash dumps: ${files.length >= 5 ? "the newest 5" : files.length}`];
   for (const f of files) lines.push(`    ${or(f && f.savedAt)} ${or(f && f.file)}`);
   for (const l of (c.lastLines || []).slice(0, 15)) lines.push(`    ${logLine(l)}`);
+  return lines;
+}
+
+const tb = bytes => `${(bytes / 1e12).toFixed(1)} TB`;
+
+function nvmeLines(n) {
+  const drives = n && Array.isArray(n.drives) ? n.drives.filter(Boolean) : [];
+  if (!drives.length) return ["- NVMe drives: none found"];
+  const apst = n.apstMaxLatencyUs;
+  const power = apst === 0 ? ", power saving (APST) off" : typeof apst === "number" ? `, power saving (APST) on, up to ${apst} µs` : "";
+  const lines = [`- NVMe drives: ${drives.length}${power}`];
+  for (const d of drives) {
+    const about = [d.model, d.capacityBytes ? tb(d.capacityBytes) : null, d.firmware ? `firmware ${d.firmware}` : null, d.state].filter(Boolean);
+    lines.push(`    ${d.name} ${about.join(", ")}`);
+    const s = d.smart;
+    if (!s) {
+      lines.push(`      health not read (${scrub(d.smartError || "unknown")})`);
+      continue;
+    }
+    const warn = typeof s.criticalWarning === "number" ? `0x${s.criticalWarning.toString(16).padStart(2, "0")}` : "?";
+    lines.push(
+      `      health ${s.passed === true ? "PASSED" : s.passed === false ? "FAILED" : "?"}, critical warning ${warn}, wear ${or(s.percentUsed)}%, ` +
+        `spare ${or(s.availableSpare)}% (threshold ${or(s.spareThreshold)}%), media errors ${or(s.mediaErrors)}, error log entries ${or(s.errorLogEntries)}`
+    );
+    lines.push(
+      `      unsafe shutdowns ${or(s.unsafeShutdowns)}, ${or(s.powerOnHours)} hours on, ${or(s.writtenTB)} TB written, ${or(s.temperature)} °C now, ` +
+        `${or(s.warningTempMinutes)} min above its warning temperature, ${or(s.criticalTempMinutes)} min above critical`
+    );
+  }
+  return lines;
+}
+
+// "/dev/nvme0n1p3" → "nvme0n1", "/dev/sda2" → "sda"
+const driveOf = dev => {
+  const m = String(dev).match(/^\/dev\/(nvme\d+n\d+|sd[a-z]+|vd[a-z]+|mmcblk\d+)/);
+  return m ? m[1] : String(dev);
+};
+
+function lvmLines(volumes) {
+  const list = Array.isArray(volumes) ? volumes.filter(Boolean) : [];
+  if (!list.length) return ["- disk layout: no LVM volumes"];
+  const lines = ["- disk layout (LVM):"];
+  for (const v of list) {
+    const devices = Array.isArray(v.devices) ? v.devices : [];
+    const drives = new Set(devices.map(driveOf));
+    const note = drives.size > 1 && v.segtype !== "raid1" && v.segtype !== "mirror" ? ` (spans ${drives.size} drives: if ${drives.size === 2 ? "either" : "any"} fails, the box stops)` : "";
+    lines.push(`    ${v.vg}/${v.lv} ${or(v.segtype)} on ${devices.join(", ") || "?"}${note}`);
+  }
   return lines;
 }
 

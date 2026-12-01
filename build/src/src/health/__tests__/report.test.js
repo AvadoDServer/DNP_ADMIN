@@ -306,6 +306,68 @@ describe("buildReport: the 2 hours before the boot before this one stopped (Prom
   });
 });
 
+describe("buildReport: NVMe drives and the disk layout (DAPPMANAGER 10.0.64)", () => {
+  const withHost = host => {
+    const input = JSON.parse(JSON.stringify(ticket0928));
+    Object.assign(input.diagnostics.host, host);
+    return buildReport({ ...input, now: ticket0928.now, ready: true });
+  };
+  const SMART = {
+    passed: true,
+    criticalWarning: 0,
+    temperature: 47,
+    availableSpare: 100,
+    spareThreshold: 10,
+    percentUsed: 3,
+    mediaErrors: 0,
+    errorLogEntries: 12,
+    unsafeShutdowns: 45,
+    powerOnHours: 7311,
+    writtenTB: 120.1,
+    warningTempMinutes: 0,
+    criticalTempMinutes: 0,
+  };
+
+  it("each drive's health record, and a volume that spans both drives", () => {
+    const r = withHost({
+      nvme: {
+        apstMaxLatencyUs: 100000,
+        drives: [
+          { name: "nvme0", model: "Samsung SSD 990 PRO 2TB", firmware: "4B2QJXD7", state: "live", capacityBytes: 2000398934016, smart: SMART, smartError: null },
+          { name: "nvme1", model: "WD_BLACK SN850X 2000GB", firmware: "620311WD", state: "live", capacityBytes: null, smart: null, smartError: "smartctl is not installed" },
+        ],
+      },
+      lvm: [
+        { lv: "root", vg: "rootvg", segtype: "linear", devices: ["/dev/nvme0n1p3", "/dev/nvme1n1"] },
+        { lv: "swap_1", vg: "rootvg", segtype: "linear", devices: ["/dev/nvme0n1p3"] },
+      ],
+    });
+    expect(r).toContain(
+      [
+        "- NVMe drives: 2, power saving (APST) on, up to 100000 µs",
+        "    nvme0 Samsung SSD 990 PRO 2TB, 2.0 TB, firmware 4B2QJXD7, live",
+        "      health PASSED, critical warning 0x00, wear 3%, spare 100% (threshold 10%), media errors 0, error log entries 12",
+        "      unsafe shutdowns 45, 7311 hours on, 120.1 TB written, 47 °C now, 0 min above its warning temperature, 0 min above critical",
+        "    nvme1 WD_BLACK SN850X 2000GB, firmware 620311WD, live",
+        "      health not read (smartctl is not installed)",
+        "- disk layout (LVM):",
+        "    rootvg/root linear on /dev/nvme0n1p3, /dev/nvme1n1 (spans 2 drives: if either fails, the box stops)",
+        "    rootvg/swap_1 linear on /dev/nvme0n1p3",
+      ].join("\n")
+    );
+  });
+
+  it("no NVMe drive, no LVM, APST off; an older DAPPMANAGER prints nothing", () => {
+    expect(withHost({ nvme: null, lvm: null })).toContain("- NVMe drives: none found\n- disk layout: no LVM volumes");
+    expect(withHost({ nvme: { apstMaxLatencyUs: 0, drives: [{ name: "nvme0", state: "live", smart: { ...SMART, criticalWarning: 12, passed: false }, smartError: null }] } })).toContain(
+      "- NVMe drives: 1, power saving (APST) off\n    nvme0 live\n      health FAILED, critical warning 0x0c,"
+    );
+    const old = buildReport({ ...ticket0928, ready: true });
+    expect(old).not.toContain("NVMe drives");
+    expect(old).not.toContain("disk layout");
+  });
+});
+
 describe("buildReport without diagnostics", () => {
   it("an older DAPPMANAGER: one line under Box", () => {
     const r = buildReport({
