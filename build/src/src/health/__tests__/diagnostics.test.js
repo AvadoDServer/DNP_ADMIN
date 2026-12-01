@@ -256,6 +256,62 @@ describe("deriveProblems, one rule at a time", () => {
     expect(problems(d, [], pkgs)).toEqual([]);
   });
 
+  it("NVMe drives: failing, worn, too hot, media errors, a drive that stopped; a healthy one says nothing", () => {
+    const healthy = { passed: true, criticalWarning: 0, percentUsed: 3, mediaErrors: 0, criticalTempMinutes: 0, errorLogEntries: 12, unsafeShutdowns: 45 };
+    const drive = (name, smart, extra = {}) => ({ name, model: "Samsung SSD 990 PRO 2TB", state: "live", smart, smartError: null, ...extra });
+    const d = box();
+    d.host.nvme = { apstMaxLatencyUs: 100000, drives: [drive("nvme0", healthy)] };
+    expect(problems(d, [], pkgs)).toEqual([]);
+    d.host.nvme.drives = [
+      drive("nvme0", { ...healthy, passed: false, criticalWarning: 0x0c, mediaErrors: 17 }),
+      drive("nvme1", { ...healthy, percentUsed: 93, criticalTempMinutes: 12 }),
+      drive("nvme2", null, { model: null, state: "dead", smartError: "Smartctl open device: /dev/nvme2 failed: No such device" }),
+      drive("nvme3", null, { smartError: "smartctl is not installed" }),
+    ];
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "critical",
+        text: "The disk nvme0 (Samsung SSD 990 PRO 2TB) reports that it is failing: it is wearing out (media errors), it has switched itself to read-only",
+        appId: undefined,
+      },
+      { severity: "critical", text: "The disk nvme2 is not working (state: dead)", appId: undefined },
+      { severity: "warning", text: "The disk nvme0 (Samsung SSD 990 PRO 2TB) could not read or write parts of its storage (17 media errors)", appId: undefined },
+      { severity: "warning", text: "The disk nvme1 (Samsung SSD 990 PRO 2TB) has used 93% of its rated life", appId: undefined },
+      { severity: "warning", text: "The disk nvme1 (Samsung SSD 990 PRO 2TB) has spent 12 minutes above its critical temperature", appId: undefined },
+    ]);
+    d.host.nvme.drives = [drive("nvme0", { ...healthy, percentUsed: 104 }), drive("nvme1", { ...healthy, passed: false })];
+    expect(problems(d, [], pkgs)).toEqual([
+      { severity: "critical", text: "The disk nvme0 (Samsung SSD 990 PRO 2TB) has used 104% of its rated life", appId: undefined },
+      { severity: "critical", text: "The disk nvme1 (Samsung SSD 990 PRO 2TB) reports that it is failing: its own health check failed", appId: undefined },
+    ]);
+  });
+
+  it("a clock that was off when the box started: a warning from 2 minutes, info from 30 s", () => {
+    const d = box();
+    d.host.clock = { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true };
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "warning",
+        text: "The box's clock was 52 min fast when it started: its hardware clock is off, so after every restart the time is wrong until network time corrects it, and Prometheus throws away its data for about 52 min",
+        appId: undefined,
+      },
+    ]);
+    d.host.clock.offsetAtBootSeconds = -45;
+    expect(problems(d, [], pkgs)).toEqual([
+      {
+        severity: "info",
+        text: "The box's clock was 45 s slow when it started: its hardware clock is off, so after every restart the time is wrong until network time corrects it",
+        appId: undefined,
+      },
+    ]);
+    for (const offsetAtBootSeconds of [0, 29, -29, null]) {
+      d.host.clock.offsetAtBootSeconds = offsetAtBootSeconds;
+      expect(problems(d, [], pkgs)).toEqual([]);
+    }
+    d.host.clock = null;
+    expect(problems(d, [], pkgs)).toEqual([]);
+  });
+
   it("shortTime and kernelText", () => {
     expect(shortTime("2026-11-30T05:59:58.000Z")).toBe("2026-11-30 05:59 UTC");
     expect(shortTime("nonsense")).toBe("nonsense");

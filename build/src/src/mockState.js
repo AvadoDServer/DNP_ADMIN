@@ -63,7 +63,8 @@ export const mockLostData = [
 // Scenarios for `yarn dev`: open the Admin with ?mock=<name> (in the address
 // before the #, or after it). Known: "ipfs-restarting", "teku-down" (the
 // diagnostics of ticket-0928, see pages/troubleshoot/diagnosticsApi.js),
-// "hot" (a box running hot, see mockTemperatures).
+// "hot" (a box running hot, see mockTemperatures), "clock-off" (a box whose
+// clock was 52 minutes fast when it started, see mockClock).
 export function mockScenario() {
   if (typeof window === "undefined" || !window.location) return null;
   const { search = "", hash = "" } = window.location;
@@ -86,6 +87,17 @@ export function mockTemperatures(scenario) {
     { chip: "iwlwifi_1", device: null, label: null, celsius: 52, high: null, crit: null },
   ];
   return Promise.resolve({ sensors, readAt: new Date().toISOString() });
+}
+
+// The box's clock (DAPPMANAGER 10.0.65 getClock), served by health/clockApi.js
+// in mock mode. "clock-off": the test box on 2026-12-01, its clock 52 minutes
+// fast when it started (hardware clock in local time, systemd-timesyncd), so
+// Home shows "The box's clock is off after restarts" with "Fix the clock";
+// the fix succeeds after 3 s. Otherwise a fixed box (UTC, chrony).
+export function mockClock(scenario) {
+  const readAt = new Date().toISOString();
+  if (scenario === "clock-off") return { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true, timeDaemon: "systemd-timesyncd", readAt };
+  return { offsetAtBootSeconds: 0, rtcLocal: false, synced: true, timeDaemon: "chronyd", readAt };
 }
 
 // IPFS health (DAPPMANAGER 10.0.52 getIpfsHealth), served by
@@ -191,14 +203,14 @@ export const mockState = {
       state: "exited",
     },
     {
-      // 10.0.59: has the lost-data calls (see mockLostData above), the
+      // 10.0.65: has the lost-data calls (see mockLostData above), the
       // IPFS reset (mockIpfsHealth), getDiagnostics (the report), the box
-      // password, the backup calls (pages/system/backupApi.js mock) and
-      // push alerts.
+      // password, the backup calls (pages/system/backupApi.js mock), push
+      // alerts, the temperatures (mockTemperatures) and the clock (mockClock).
       name: "dappmanager.dnp.dappnode.eth",
       isCore: true,
       isDnp: true,
-      version: "10.0.59",
+      version: "10.0.65",
       state: "running",
       running: true,
     },

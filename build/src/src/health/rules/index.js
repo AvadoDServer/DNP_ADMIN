@@ -9,6 +9,7 @@ import { chainSyncing, chainError, headBehind, lowPeers, missedAttestations } fr
 import { mevboostRelays } from "./mevboost";
 import { lostData } from "./lostData";
 import { ipfsRestarting } from "./ipfs";
+import { clockOff } from "./clock";
 import { processDown, appOomKilled, appCrashLooping } from "./processes";
 
 // portsClosed, noUpnp and noNatLoopback (./access) are left out: the core no
@@ -27,5 +28,6 @@ export const ALL_RULES = [
   mevboostRelays,
   lostData,
   ipfsRestarting,
+  clockOff,
   processDown, appOomKilled, appCrashLooping,
 ];

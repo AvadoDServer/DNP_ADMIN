@@ -2,9 +2,11 @@ import { runFixAction } from "health/fixActions";
 import { togglePackage, restartPackage, resetBeaconData } from "pages/packages/actions";
 import confirmResetBeaconData from "pages/packages/components/confirmResetBeaconData";
 import { confirmIpfsReset } from "pages/system/components/IpfsReset";
+import { fixClock } from "health/clockApi";
 
 vi.mock("pages/packages/components/confirmResetBeaconData", () => ({ default: vi.fn() }));
 vi.mock("pages/system/components/IpfsReset", () => ({ confirmIpfsReset: vi.fn() }));
+vi.mock("health/clockApi", () => ({ fixClock: vi.fn() }));
 vi.mock("pages/packages/actions", () => ({
   resetBeaconData: vi.fn(id => ({ __thunk: "resetBeaconData", id })),
   togglePackage: vi.fn(id => ({ __thunk: "toggle", id })),
@@ -98,5 +100,10 @@ describe("runFixAction", () => {
       expect(confirmIpfsReset).toHaveBeenCalledWith({ origin: "finding" });
       expect(dispatch).not.toHaveBeenCalled();
     });
+  });
+  it("fixClock asks the DAPPMANAGER to fix the clock (its progress is a toast)", () => {
+    runFixAction({ fix: { kind: "action", action: "fixClock", label: "Fix the clock" }, appId: "dappmanager.dnp.dappnode.eth" }, dispatch);
+    expect(fixClock).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });
