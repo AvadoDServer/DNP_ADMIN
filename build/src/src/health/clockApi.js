@@ -7,6 +7,10 @@
  *     result are toasts. A second click while one runs joins it.
  *
  * HealthProvider reads the clock again when a fix ends (subscribeClockFix).
+ *
+ * In mock mode (`yarn dev`, REACT_APP_MOCK_DATA=true) both are served from
+ * mockClock in src/mockState.js; open the Admin with `?mock=clock-off` to see
+ * the finding. The mock fix shows the same toasts and succeeds after 3 s.
  */
 
 // Loaded on first use: API/rpcMethods brings the WAMP session and the whole
@@ -18,14 +22,27 @@ export const FIX_PROGRESS_TEXT = "Fixing the clock… this can take a few minute
 const listeners = new Set();
 let running = null;
 
+let mockClockNow = null;
+const mockMode = () => Boolean(import.meta.env.REACT_APP_MOCK_DATA);
+const loadMockClock = () =>
+  mockClockNow ? Promise.resolve(mockClockNow) : import("../mockState").then(m => (mockClockNow = m.mockClock(m.mockScenario())));
+
+async function mockFix() {
+  const { default: Toast } = await import("components/toast/Toast");
+  const toast = new Toast({ message: FIX_PROGRESS_TEXT, pending: true });
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  mockClockNow = { ...(await loadMockClock()), rtcLocal: false, timeDaemon: "chronyd" };
+  toast.resolve({ success: true, message: "Clock: the built-in clock is set correctly; chrony keeps the time now" });
+}
+
 export function getClock() {
+  if (mockMode()) return loadMockClock().then(c => ({ ...c }));
   return rpc().then(api => api.getClock({}));
 }
 
 export function fixClock() {
   if (!running) {
-    running = rpc()
-      .then(api => api.fixClock({}, { toastMessage: FIX_PROGRESS_TEXT }))
+    running = (mockMode() ? mockFix() : rpc().then(api => api.fixClock({}, { toastMessage: FIX_PROGRESS_TEXT })))
       .finally(() => {
         running = null;
         for (const fn of listeners) fn();
