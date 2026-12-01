@@ -514,6 +514,34 @@ export default {
   getIpfsHealth: {},
 
   /**
+   * [getClock]
+   * The box's clock: how far it was off when this boot started, the hardware
+   * clock's mode, whether network time has synced and which program keeps
+   * the time. Read-only, cached 5 minutes. DAPPMANAGER 10.0.65 and newer.
+   *
+   * @returns {object|null} {
+   *   offsetAtBootSeconds: 3120, {number|null} + = the clock was fast
+   *   rtcLocal: true, {bool|null} the hardware clock is kept in local time
+   *   synced: true, {true|null} network time has set the clock
+   *   timeDaemon: "systemd-timesyncd", {string|null} or "chronyd", "ntpd"
+   *   readAt: "2026-12-01T10:00:00.000Z"
+   * }
+   */
+  getClock: {},
+
+  /**
+   * [fixClock]
+   * The "Fix the clock" button: the hardware clock in UTC, set from the
+   * system clock, and chrony to keep the time. Throws, changing nothing,
+   * while network time has not set the clock. Seconds, or a few minutes
+   * when apt has to download. DAPPMANAGER 10.0.65 and newer.
+   *
+   * @returns {object} { rtc: "utc"|"failed", chrony: "already"|"installed"|"failed",
+   *   chronySynced, chronyError }
+   */
+  fixClock: {},
+
+  /**
    * [getDiagnostics]
    * What support needs to find a fault: every DAppNode container with the
    * programs running inside it (supervisord), the box (uptime, memory, disk,

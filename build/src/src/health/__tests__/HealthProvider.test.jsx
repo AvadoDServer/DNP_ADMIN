@@ -923,3 +923,37 @@ describe("HealthProvider in a background tab", () => {
   });
 });
 
+
+describe("HealthProvider: the box's clock (DAPPMANAGER 10.0.65 getClock)", () => {
+  const withDappmanager = version => ({
+    ...state,
+    packages: [...state.packages, { name: "dappmanager.dnp.dappnode.eth", isCore: true, version, state: "running", running: true }],
+  });
+  const base = { fetchStoreImpl: async () => ({ packages: [] }), fetchMetricsImpl: async () => null, fetchIpfsHealthImpl: async () => null };
+  const FAST = { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true, timeDaemon: "systemd-timesyncd", readAt: "2026-12-01T09:10:00.000Z" };
+
+  it("asks a DAPPMANAGER of 10.0.65 and shows 'The box's clock is off after restarts'", async () => {
+    const fetchClockImpl = vi.fn(async () => FAST);
+    renderWith({ ...base, fetchClockImpl }, {}, withDappmanager("10.0.65"));
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain("clock-off"));
+    expect(fetchClockImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks an older DAPPMANAGER", async () => {
+    const fetchClockImpl = vi.fn(async () => FAST);
+    renderWith({ ...base, fetchClockImpl }, {}, withDappmanager("10.0.64"));
+    await waitFor(() => expect(screen.getByTestId("updates").textContent).toBe("ok"));
+    expect(fetchClockImpl).not.toHaveBeenCalled();
+    expect(screen.getByTestId("allids").textContent).not.toContain("clock-off");
+  });
+
+  it("a failed read shows nothing", async () => {
+    const fetchClockImpl = vi.fn(async () => {
+      throw Error("wamp.error.no_such_procedure");
+    });
+    renderWith({ ...base, fetchClockImpl }, {}, withDappmanager("10.0.65"));
+    await waitFor(() => expect(fetchClockImpl).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId("updates").textContent).toBe("ok"));
+    expect(screen.getByTestId("allids").textContent).not.toContain("clock-off");
+  });
+});

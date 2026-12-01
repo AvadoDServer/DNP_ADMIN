@@ -39,7 +39,7 @@ export const CONSENSUS_SIZE_LIMIT = 200e9;
 
 // The DAPPMANAGER that has the resetBeaconData call.
 export const BEACON_RESET_SINCE = "10.0.50";
-const DAPPMANAGER_PACKAGE = "dappmanager.dnp.dappnode.eth";
+export const DAPPMANAGER_PACKAGE = "dappmanager.dnp.dappnode.eth";
 
 // "10.0.50" -> [10, 0, 50]; null when it is not a plain x.y.z version. No
 // semver import: AVADO Care copies this file byte for byte.
@@ -120,6 +120,15 @@ export const BOX_PASSWORD_SINCE = "10.0.57";
  */
 export function canChangeBoxPassword(packages, ownVersion) {
   return dappmanagerAtLeast(packages, BOX_PASSWORD_SINCE) || versionAtLeast(ownVersion, BOX_PASSWORD_SINCE);
+}
+
+// The DAPPMANAGER that has getClock and fixClock (the box's clock: how far
+// it was off when the box started, and the one-click fix).
+export const CLOCK_SINCE = "10.0.65";
+
+/** True when the installed DAPPMANAGER can read and fix the clock. `ownVersion` as for canGetDiagnostics. */
+export function canFixClock(packages, ownVersion) {
+  return dappmanagerAtLeast(packages, CLOCK_SINCE) || versionAtLeast(ownVersion, CLOCK_SINCE);
 }
 
 // The DAPPMANAGER that has getTemperatures (the box's temperature sensors).

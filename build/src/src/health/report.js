@@ -230,7 +230,8 @@ function clockLine(c) {
         ? "right when the box started"
         : `${formatDuration(Math.abs(off))} ${off > 0 ? "fast" : "slow"} when the box started`;
   const rtc = c.rtcLocal === true ? "hardware clock in local time" : c.rtcLocal === false ? "hardware clock in UTC" : "hardware clock mode not known";
-  return `- clock: ${start}, ${rtc}, network time ${c.synced ? "synced" : "not synced (or not known)"}`;
+  const keeper = c.timeDaemon ? `, time kept by ${c.timeDaemon}` : c.timeDaemon === null ? ", no time program found" : "";
+  return `- clock: ${start}, ${rtc}, network time ${c.synced ? "synced" : "not synced (or not known)"}${keeper}`;
 }
 
 function networkLines(n) {

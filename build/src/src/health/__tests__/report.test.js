@@ -361,6 +361,10 @@ describe("buildReport: NVMe drives and the disk layout (DAPPMANAGER 10.0.64)", (
     expect(withHost({ clock: { offsetAtBootSeconds: 3120, rtcLocal: true, synced: true } })).toContain(
       "- clock: 52 min fast when the box started, hardware clock in local time, network time synced\n"
     );
+    expect(withHost({ clock: { offsetAtBootSeconds: 0, rtcLocal: false, synced: true, timeDaemon: "chronyd" } })).toContain(
+      "- clock: right when the box started, hardware clock in UTC, network time synced, time kept by chronyd\n"
+    );
+    expect(withHost({ clock: { offsetAtBootSeconds: 0, rtcLocal: false, synced: null, timeDaemon: null } })).toContain(", no time program found\n");
     expect(withHost({ clock: { offsetAtBootSeconds: -90, rtcLocal: false, synced: null } })).toContain(
       "- clock: 1 min slow when the box started, hardware clock in UTC, network time not synced (or not known)\n"
     );

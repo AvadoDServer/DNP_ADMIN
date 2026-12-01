@@ -1,0 +1,44 @@
+import { DAPPMANAGER_PACKAGE } from "health/clients";
+
+// From this much off at a start the box gets the finding and its Fix button
+export const CLOCK_OFF_SECONDS = 120;
+
+const minutes = s => {
+  const m = Math.round(s / 60);
+  return m >= 120 ? `${Math.round(m / 60)} hours` : `${m} minute${m === 1 ? "" : "s"}`;
+};
+
+/**
+ * The box's clock was off when it started (DAPPMANAGER 10.0.65 getClock,
+ * fetched by HealthProvider as `clock`): its built-in (hardware) clock has
+ * drifted. AVADO OS 1 keeps it in local time, so nothing writes the right
+ * time back to it. After every restart the time is wrong until network time
+ * corrects it; a clock that started fast also makes Prometheus throw away
+ * its data for that long.
+ *
+ * The fix (fixClock) sets the hardware clock to UTC from the right time and
+ * installs chrony. Gone once both are done (the offset itself is this boot's
+ * and stays until the next start); while chrony is missing the button
+ * stays, to try again.
+ */
+export function clockOff({ clock }) {
+  if (!clock || typeof clock !== "object") return [];
+  const off = clock.offsetAtBootSeconds;
+  if (typeof off !== "number" || !Number.isFinite(off) || Math.abs(off) < CLOCK_OFF_SECONDS) return [];
+  if (clock.rtcLocal === false && clock.timeDaemon === "chronyd") return [];
+  const by = `${minutes(Math.abs(off))} ${off > 0 ? "fast" : "slow"}`;
+  return [
+    {
+      id: "clock-off",
+      severity: "warning",
+      topic: "core",
+      appId: DAPPMANAGER_PACKAGE,
+      title: "The box's clock is off after restarts",
+      why:
+        `When your AVADO last started, its clock was ${by}. Its built-in clock has drifted, so after every restart the time is wrong until it is corrected over the internet. ` +
+        "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and installs chrony, which keeps the time exact.",
+      fix: { kind: "action", action: "fixClock", label: "Fix the clock" },
+      dismissable: true,
+    },
+  ];
+}

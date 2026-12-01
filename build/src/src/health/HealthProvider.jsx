@@ -12,7 +12,8 @@ import { fetchMetrics, fetchDiskTrend } from "./prometheus";
 import { fetchFeeRecipients, VALIDATOR_CLIENTS } from "./feeRecipients";
 import { trackUpdateAges } from "./updateAges";
 import { CARE_PACKAGE, careFindingsFromStatus, fetchCareStatus, mergeCareFindings } from "./careFindings";
-import { PROMETHEUS_PACKAGE, canFindLostData, canResetIpfsData, canGetDiagnostics } from "./clients";
+import { PROMETHEUS_PACKAGE, canFindLostData, canResetIpfsData, canGetDiagnostics, canFixClock } from "./clients";
+import { getClock, subscribeClockFix } from "./clockApi";
 import { listLostData } from "pages/packages/lostDataApi";
 import { getIpfsHealth, noteIpfsHealth, ipfsResetState, subscribeIpfsReset } from "pages/system/ipfsResetApi";
 import { getDiagnostics, LIGHT as LIGHT_DIAGNOSTICS } from "pages/troubleshoot/diagnosticsApi";
@@ -47,6 +48,9 @@ const LOST_DATA_MIN_GAP_MS = 30 * 1000;
 // getIpfsHealth is one `docker inspect`; often enough that a crash loop
 // shows within minutes and the DAPPMANAGER can count restarts per hour.
 const IPFS_HEALTH_INTERVAL = 2 * 60 * 1000;
+// getClock: how far the clock was off at this boot's start changes only with
+// a restart or a fix (which reads it again at once)
+const CLOCK_INTERVAL = 30 * 60 * 1000;
 // getDiagnostics with containers and their programs only (one docker inspect
 // and a supervisorctl status per app): often enough that a program that
 // stopped inside a running container shows within a minute or two.
@@ -101,6 +105,7 @@ export function HealthProvider({
   fetchCareStatusImpl = fetchCareStatus,
   fetchLostDataImpl = listLostData,
   fetchIpfsHealthImpl = getIpfsHealth,
+  fetchClockImpl = getClock,
   fetchDiagnosticsImpl = getDiagnostics,
 }) {
   const packages = useSelector(getDnpInstalled) || [];
@@ -146,6 +151,11 @@ export function HealthProvider({
   // DAPPMANAGER getIpfsHealth (10.0.52 and newer): null until read, and with
   // an older DAPPMANAGER (the ipfsRestarting rule is then skipped).
   const [ipfsHealth, setIpfsHealth] = useState(null);
+  // DAPPMANAGER getClock (10.0.65 and newer): null until read
+  const [clock, setClock] = useState(null);
+  const [clockTick, setClockTick] = useState(0);
+  const fetchClockRef = useRef(fetchClockImpl);
+  fetchClockRef.current = fetchClockImpl;
   // This page's IPFS reset (pages/system/ipfsResetApi): running, done, error.
   const [ipfsReset, setIpfsReset] = useState(ipfsResetState);
   const [ipfsTick, setIpfsTick] = useState(0);
@@ -413,6 +423,33 @@ export function HealthProvider({
   // The DAPPMANAGER's own version too: see canGetDiagnostics
   const dappmanagerVersionData = useSelector(getDappmanagerVersionData);
   const diagnosticsAllowed = canGetDiagnostics(packages, dappmanagerVersionData && dappmanagerVersionData.version);
+  const clockAllowed = canFixClock(packages, dappmanagerVersionData && dappmanagerVersionData.version);
+  useEffect(() => subscribeClockFix(() => setClockTick(t => t + 1)), []);
+  useEffect(() => {
+    if (!clockAllowed) {
+      setClock(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const load = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      Promise.resolve()
+        .then(() => fetchClockRef.current())
+        .then(
+          c => {
+            if (!cancelled) setClock(c && typeof c === "object" ? c : null);
+          },
+          e => console.debug(`getClock failed: ${e && e.message}`)
+        );
+    };
+    load();
+    const t = setInterval(load, CLOCK_INTERVAL);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [clockAllowed, clockTick]);
+
   useEffect(() => {
     if (!diagnosticsAllowed) {
       setDiagnostics(null);
@@ -472,6 +509,7 @@ export function HealthProvider({
       ipfsHealth,
       ipfsReset,
       diagnostics,
+      clock,
       sources: { updates: store.status, metrics: metrics.status },
       // Recomputed whenever this memo re-runs, which includes every metrics
       // poll (`metrics` is a dep below). head-behind is the only rule that
@@ -532,7 +570,7 @@ export function HealthProvider({
         setDismissVersion(v => v + 1);
       },
     };
-  }, [ready, packages, stats, params, diagnoses, chainData, updates, updateAges, feeRecipients, careFindings, lostData, ipfsHealth, ipfsReset, diagnostics, refreshLostData, coreAvailable, metrics, diskTrend, store, dismissVersion]);
+  }, [ready, packages, stats, params, diagnoses, chainData, updates, updateAges, feeRecipients, careFindings, lostData, ipfsHealth, ipfsReset, diagnostics, clock, refreshLostData, coreAvailable, metrics, diskTrend, store, dismissVersion]);
 
   return <HealthContext.Provider value={value}>{children}</HealthContext.Provider>;
 }
