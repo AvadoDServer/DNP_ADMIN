@@ -228,6 +228,84 @@ describe("buildReport: the boot before this one and crash dumps (DAPPMANAGER 10.
   });
 });
 
+describe("buildReport: the 2 hours before the boot before this one stopped (Prometheus)", () => {
+  const PREV = {
+    startedAt: "2026-11-30T20:08:47.000Z",
+    endedAt: "2026-11-30T20:33:44.000Z",
+    cleanShutdown: false,
+    oom: [],
+    hardware: [],
+    network: [],
+    nic: [],
+    crash: [],
+    lastLines: [],
+  };
+  const report = (beforeStop, previousBoot = PREV) => {
+    const input = JSON.parse(JSON.stringify(ticket0928));
+    Object.assign(input.diagnostics.host, { previousBoot, crashDumps: null });
+    return buildReport({ ...input, now: ticket0928.now, ready: true, beforeStop });
+  };
+  const row = (t, v = {}) => ({
+    t,
+    load: 1.7,
+    cpuBusy: 11.4,
+    diskWait: 0.42,
+    blocked: 0,
+    diskBusy: 12.2,
+    memFree: 57.3,
+    swapUsed: 9.68e8,
+    hottest: 66,
+    netIn: 1234567,
+    netOut: 812345,
+    ...v,
+  });
+  const empty = t => row(t, { load: null, cpuBusy: null, diskWait: null, blocked: null, diskBusy: null, memFree: null, swapUsed: null, hottest: null, netIn: null, netOut: null });
+
+  it("one row every 5 minutes, a gap folded into one line, and when Prometheus last heard from the box", () => {
+    const r = report({
+      status: "ok",
+      data: {
+        lastSeen: "2026-11-30T20:34:30.000Z",
+        rows: [
+          row("2026-11-30T19:14:30.000Z"),
+          empty("2026-11-30T19:19:30.000Z"),
+          empty("2026-11-30T19:24:30.000Z"),
+          row("2026-11-30T20:29:30.000Z", { diskWait: 45.04, blocked: 12, netIn: 0 }),
+          row("2026-11-30T20:34:30.000Z", { load: null, netIn: null }),
+        ],
+      },
+    });
+    expect(r).toContain(
+      [
+        "    its last kernel lines: none",
+        "    the 2 hours before it stopped, from Prometheus (19:14 to 20:34 UTC, each row the 5 minutes before it):",
+        "      time    load  CPU %  disk wait %  blocked  disk busy %  mem free %  swap GB  hottest °C  net in KB/s  net out KB/s",
+        "      19:14   1.70     11          0.4        0           12          57      1.0          66         1235           812",
+        "      19:19 to 19:24: no data (the box was off, or Prometheus was not running)",
+        "      20:29   1.70     11         45.0       12           12          57      1.0          66            0           812",
+        "      20:34      -     11          0.4        0           12          57      1.0          66            -           812",
+        "    Prometheus last heard from the box at 2026-11-30T20:34:30.000Z",
+        "- crash dumps: none",
+      ].join("\n")
+    );
+  });
+
+  it("says why there is nothing: still collecting, Prometheus not running, no answer, no record", () => {
+    expect(report({ status: "loading" })).toContain("    the 2 hours before it stopped: still collecting from Prometheus\n");
+    expect(report({ status: "not-running" })).toContain("    the 2 hours before it stopped: not recorded (the Prometheus app is not installed or not running)\n");
+    expect(report({ status: "error", error: "timed out" })).toContain("    the 2 hours before it stopped: Prometheus did not answer (timed out)\n");
+    expect(report({ status: "ok", data: null })).toContain("    the 2 hours before it stopped: Prometheus has no record of it (is the Node Exporter app installed?)\n");
+    expect(report({ status: "ok", data: { lastSeen: null, rows: [empty("2026-11-30T20:33:44.000Z")] } })).toContain(
+      "Prometheus has no record of it"
+    );
+  });
+
+  it("nothing after a proper shutdown, or when the caller didn't ask", () => {
+    expect(report({ status: "loading" }, { ...PREV, cleanShutdown: true })).not.toContain("the 2 hours before it stopped");
+    expect(report(null)).not.toContain("the 2 hours before it stopped");
+  });
+});
+
 describe("buildReport without diagnostics", () => {
   it("an older DAPPMANAGER: one line under Box", () => {
     const r = buildReport({

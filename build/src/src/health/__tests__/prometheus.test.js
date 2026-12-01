@@ -1,4 +1,4 @@
-import { fetchMetrics, fetchDiskTrend, QUERIES, DISK_QUERIES, DISK_SERIES, PROMETHEUS_BASES, resetPrometheusBase } from "health/prometheus";
+import { fetchMetrics, fetchDiskTrend, fetchBeforeStop, QUERIES, DISK_QUERIES, DISK_SERIES, BEFORE_STOP_QUERIES, BEFORE_STOP_STEP_S, BEFORE_STOP_WINDOW_S, LAST_SEEN_QUERY, PROMETHEUS_BASES, resetPrometheusBase } from "health/prometheus";
 
 const ok = result => ({ ok: true, json: async () => ({ status: "success", data: { resultType: "vector", result } }) });
 const httpError = () => ({ ok: false, json: async () => ({}) });
@@ -201,5 +201,77 @@ describe("fetchDiskTrend", () => {
     expect(await fetchDiskTrend(async () => { throw TypeError("Failed to fetch"); })).toBeNull();
     expect(await fetchDiskTrend(async () => httpError())).toBeNull();
     warn.mockRestore();
+  });
+});
+
+describe("fetchBeforeStop (the 2 hours before the boot before this one stopped)", () => {
+  const BOOT = "2026-11-30T20:39:50.000Z";
+  const BOOT_S = Date.parse(BOOT) / 1000;
+  const JOURNAL_END = "2026-11-30T20:33:44.000Z";
+  const LAST_SEEN_S = Date.parse("2026-11-30T20:34:30.000Z") / 1000;
+  const parse = url => {
+    const u = new URL(url, "http://my.ava.do");
+    return { endpoint: u.pathname.split("/").pop(), params: Object.fromEntries(u.searchParams) };
+  };
+  const matrix = values => ({ ok: true, json: async () => ({ status: "success", data: { resultType: "matrix", result: values ? [{ metric: {}, values }] : [] } }) });
+  const vector = v => ({ ok: true, json: async () => ({ status: "success", data: { resultType: "vector", result: v === null ? [] : [{ metric: {}, value: [BOOT_S, String(v)] }] } }) });
+  // Every query answers value(key, i) at row i, or nothing where it is null
+  const prometheus = (lastSeen, value) =>
+    vi.fn(async url => {
+      const { endpoint, params } = parse(url);
+      if (endpoint === "query") {
+        expect(params.query).toBe(LAST_SEEN_QUERY);
+        expect(Number(params.time)).toBe(BOOT_S);
+        return vector(lastSeen);
+      }
+      expect(endpoint).toBe("query_range");
+      const key = Object.keys(BEFORE_STOP_QUERIES).find(k => BEFORE_STOP_QUERIES[k] === params.query);
+      expect(key).toBeTruthy();
+      expect(Number(params.step)).toBe(BEFORE_STOP_STEP_S);
+      expect(Number(params.end) - Number(params.start)).toBe(BEFORE_STOP_WINDOW_S);
+      const values = [];
+      for (let t = Number(params.start), i = 0; t <= Number(params.end) + 0.001; t += BEFORE_STOP_STEP_S, i++) {
+        const v = value(key, i);
+        if (v !== null) values.push([t, String(v)]);
+      }
+      return matrix(values);
+    });
+
+  it("ends at the last scrape before this boot and gives one row every 5 minutes", async () => {
+    const fetchImpl = prometheus(LAST_SEEN_S, (key, i) => (key === "load" ? i : key === "memFree" ? 50 : 1));
+    const r = await fetchBeforeStop({ bootedAt: BOOT, endedAt: JOURNAL_END }, fetchImpl);
+    expect(r.lastSeen).toBe("2026-11-30T20:34:30.000Z");
+    expect(r.rows).toHaveLength(BEFORE_STOP_WINDOW_S / BEFORE_STOP_STEP_S + 1);
+    expect(r.rows[0].t).toBe("2026-11-30T18:34:30.000Z");
+    expect(r.rows[r.rows.length - 1]).toMatchObject({ t: "2026-11-30T20:34:30.000Z", load: 24, memFree: 50, netOut: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1 + Object.keys(BEFORE_STOP_QUERIES).length);
+  });
+
+  it("a time with no data is null (the box was off, or Prometheus wasn't running)", async () => {
+    const fetchImpl = prometheus(LAST_SEEN_S, (key, i) => (i >= 10 && i < 20 ? null : 3));
+    const r = await fetchBeforeStop({ bootedAt: BOOT, endedAt: JOURNAL_END }, fetchImpl);
+    expect(r.rows[9].load).toBe(3);
+    expect(r.rows[10]).toMatchObject({ load: null, cpuBusy: null, hottest: null });
+    expect(r.rows[20].load).toBe(3);
+  });
+
+  it("no record of the box before this boot: the rows end where the journal ends", async () => {
+    const fetchImpl = prometheus(null, () => null);
+    const r = await fetchBeforeStop({ bootedAt: BOOT, endedAt: JOURNAL_END }, fetchImpl);
+    expect(r.lastSeen).toBeNull();
+    expect(r.rows[r.rows.length - 1]).toMatchObject({ t: JOURNAL_END, load: null });
+  });
+
+  it("nothing to look at without this boot's start, or without any end", async () => {
+    const fetchImpl = prometheus(null, () => null);
+    expect(await fetchBeforeStop({ bootedAt: null, endedAt: JOURNAL_END }, fetchImpl)).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await fetchBeforeStop({ bootedAt: BOOT, endedAt: null }, fetchImpl)).toBeNull();
+  });
+
+  it("throws when Prometheus doesn't answer either way", async () => {
+    const fetchImpl = vi.fn(async () => httpError());
+    await expect(fetchBeforeStop({ bootedAt: BOOT, endedAt: JOURNAL_END }, fetchImpl)).rejects.toThrow("Prometheus HTTP error");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

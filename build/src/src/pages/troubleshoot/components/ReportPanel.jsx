@@ -15,8 +15,13 @@ import {
 } from "services/dappnodeStatus/selectors";
 import { getChainData } from "services/chainData/selectors";
 import { getUserActionLogs } from "services/userActionLogs/selectors";
-import { canGetDiagnostics } from "health/clients";
+import { canGetDiagnostics, PROMETHEUS_PACKAGE } from "health/clients";
+import { fetchBeforeStop } from "health/prometheus";
 import { getDiagnostics, withTimeout, DIAGNOSTICS_TIMEOUT_MS } from "../diagnosticsApi";
+
+// Prometheus answers in well under a second; a hung one must not hold the
+// report's buttons for long.
+const BEFORE_STOP_TIMEOUT_MS = 15000;
 
 /** Admin + core versions, keyed for the report's "Versions" section. */
 function buildVersions(packages, dappmanagerVersionData) {
@@ -45,7 +50,9 @@ export default function ReportPanel({
   compact = false,
   collectOnOpen = !compact,
   fetchDiagnosticsImpl = getDiagnostics,
+  fetchBeforeStopImpl = fetchBeforeStop,
   timeoutMs = DIAGNOSTICS_TIMEOUT_MS,
+  beforeStopTimeoutMs = BEFORE_STOP_TIMEOUT_MS,
 }) {
   const { allFindings, verdict, ready } = useHealth();
   const packages = useSelector(getDnpInstalled) || [];
@@ -86,7 +93,48 @@ export default function ReportPanel({
       runs.current++;
     };
   }, [allowed, collectOnOpen, collect]);
-  const loading = allowed && (diag.status === "loading" || (collectOnOpen && diag.status === "idle"));
+
+  // When the boot before this one did not shut down properly (DAPPMANAGER
+  // 10.0.63+), what Prometheus recorded in its last 2 hours: the journal of
+  // a box that froze ends early. Asked for once per boot.
+  const host = diag.status === "ok" && diag.data && diag.data.host ? diag.data.host : null;
+  const prev = host && host.previousBoot ? host.previousBoot : null;
+  const stopKey = prev && prev.cleanShutdown !== true ? `${host.bootedAt}|${prev.endedAt}` : null;
+  const prometheusRunning = packages.some(p => p.name === PROMETHEUS_PACKAGE && p.running);
+  // { key: stopKey it belongs to, status: "loading"|"ok"|"error", data, error }
+  const [beforeStopState, setBeforeStopState] = useState(null);
+  const fetchBeforeStopRef = useRef(fetchBeforeStopImpl);
+  fetchBeforeStopRef.current = fetchBeforeStopImpl;
+  const askPrometheus = Boolean(stopKey && prometheusRunning);
+  useEffect(() => {
+    if (!askPrometheus) return undefined;
+    let cancelled = false;
+    const [bootedAt, endedAt] = stopKey.split("|");
+    setBeforeStopState({ key: stopKey, status: "loading" });
+    withTimeout(
+      Promise.resolve().then(() => fetchBeforeStopRef.current({ bootedAt, endedAt })),
+      beforeStopTimeoutMs
+    ).then(
+      data => !cancelled && setBeforeStopState({ key: stopKey, status: "ok", data }),
+      e => !cancelled && setBeforeStopState({ key: stopKey, status: "error", error: (e && e.message) || "unknown error" })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [askPrometheus, stopKey, beforeStopTimeoutMs]);
+  // Until the answer for this collection is in, it is "loading" (also in the
+  // render before the effect above has run)
+  const beforeStop = !stopKey
+    ? null
+    : !prometheusRunning
+      ? { status: "not-running" }
+      : beforeStopState && beforeStopState.key === stopKey
+        ? beforeStopState
+        : { status: "loading" };
+
+  const loading =
+    allowed &&
+    (diag.status === "loading" || (collectOnOpen && diag.status === "idle") || (beforeStop !== null && beforeStop.status === "loading"));
 
   const versions = buildVersions(packages, dappmanagerVersionData);
   const report = buildReport({
@@ -103,6 +151,7 @@ export default function ReportPanel({
     diagnostics: diag.status === "ok" ? diag.data : null,
     diagnosticsError: diag.status === "error" ? diag.error : null,
     diagnosticsLoading: loading,
+    beforeStop,
   });
   const mailto = mailtoReport(report, verdict, allFindings, ready);
 

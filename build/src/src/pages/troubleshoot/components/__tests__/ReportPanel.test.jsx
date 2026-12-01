@@ -114,6 +114,66 @@ describe("ReportPanel", () => {
     delete document.execCommand;
   });
 
+  describe("the 2 hours before the boot before this one stopped", () => {
+    const PREV = { startedAt: "2026-11-30T20:08:47.000Z", endedAt: "2026-11-30T20:33:44.000Z", cleanShutdown: false, lastLines: [] };
+    const BOOTED = "2026-11-30T20:39:50.000Z";
+    const diagnosticsWith = previousBoot => ({
+      ...ticket0928.diagnostics,
+      host: { ...ticket0928.diagnostics.host, bootedAt: BOOTED, previousBoot, crashDumps: null },
+    });
+    const prometheusApp = { ...ticket0928.packages.find(p => !p.isCore), name: "prometheus.avado.dappnode.eth", running: true, state: "running" };
+    const ROW = { t: "2026-11-30T20:34:30.000Z", load: 1.7, cpuBusy: 11, diskWait: 0.4, blocked: 0, diskBusy: 12, memFree: 57, swapUsed: 9.7e8, hottest: 66, netIn: 1e6, netOut: 8e5 };
+
+    it("asks Prometheus when the boot did not shut down properly, and the buttons wait for it", async () => {
+      const { impl, calls } = deferredCalls();
+      const fetchDiagnosticsImpl = vi.fn(async () => diagnosticsWith(PREV));
+      renderPanel({ fetchDiagnosticsImpl, fetchBeforeStopImpl: impl }, stateWith([...ticket0928.packages, prometheusApp]));
+      await waitFor(() => expect(impl).toHaveBeenCalledWith({ bootedAt: BOOTED, endedAt: PREV.endedAt }));
+      expect(screen.getByRole("button", { name: "Download report" })).toBeDisabled();
+      showReport();
+      expect(reportText()).toContain("the 2 hours before it stopped: still collecting from Prometheus");
+      await act(async () => calls[0].resolve({ lastSeen: ROW.t, rows: [ROW] }));
+      expect(screen.getByRole("button", { name: "Download report" })).not.toBeDisabled();
+      expect(reportText()).toContain("the 2 hours before it stopped, from Prometheus (20:34 to 20:34 UTC");
+      expect(reportText()).toContain("Prometheus last heard from the box at 2026-11-30T20:34:30.000Z");
+      expect(impl).toHaveBeenCalledTimes(1);
+    });
+
+    it("says so when the Prometheus app isn't there, and asks nothing", async () => {
+      const impl = vi.fn();
+      renderPanel({ fetchDiagnosticsImpl: async () => diagnosticsWith(PREV), fetchBeforeStopImpl: impl });
+      await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+      showReport();
+      expect(reportText()).toContain("the 2 hours before it stopped: not recorded (the Prometheus app is not installed or not running)");
+      expect(impl).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing after a proper shutdown", async () => {
+      const impl = vi.fn();
+      renderPanel(
+        { fetchDiagnosticsImpl: async () => diagnosticsWith({ ...PREV, cleanShutdown: true }), fetchBeforeStopImpl: impl },
+        stateWith([...ticket0928.packages, prometheusApp])
+      );
+      await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+      showReport();
+      expect(reportText()).toContain("shut down properly");
+      expect(reportText()).not.toContain("the 2 hours before it stopped");
+      expect(impl).not.toHaveBeenCalled();
+    });
+
+    it("a Prometheus that doesn't answer in time doesn't hold the report", async () => {
+      const impl = vi.fn(() => new Promise(() => {}));
+      renderPanel(
+        { fetchDiagnosticsImpl: async () => diagnosticsWith(PREV), fetchBeforeStopImpl: impl, beforeStopTimeoutMs: 20 },
+        stateWith([...ticket0928.packages, prometheusApp])
+      );
+      await waitFor(() => expect(impl).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Download report" })).not.toBeDisabled());
+      showReport();
+      expect(reportText()).toMatch(/the 2 hours before it stopped: Prometheus did not answer \(.+\)/);
+    });
+  });
+
   it("Email support keeps the short body", async () => {
     renderPanel({ fetchDiagnosticsImpl: async () => ticket0928.diagnostics });
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());

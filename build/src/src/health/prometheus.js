@@ -162,3 +162,107 @@ export async function fetchDiskTrend(fetchImpl = fetch) {
   }
   return Object.fromEntries(keys.map((key, i) => [key, firstValue(settled[i].value)]));
 }
+
+// ---------------------------------------------------------------------------
+// The box's own record of the time before it stopped, for the diagnostics
+// report when the boot before this one did not shut down properly
+// (DAPPMANAGER 10.0.63+ host.previousBoot). The journal can't show this: a
+// box that freezes writes nothing, and journald only saves to disk every
+// 5 minutes. Prometheus scrapes node-exporter every 15 s and keeps 30 days.
+
+// Every row sums up the 5 minutes before its time, so a spike between two
+// rows still shows (the highest load, the least free memory, …).
+export const BEFORE_STOP_STEP_S = 5 * 60;
+export const BEFORE_STOP_WINDOW_S = 2 * 60 * 60;
+// The cable network cards (eno1, enp3s0, eth0); the WiFi card is the
+// hotspot, Docker's bridges and veths only carry traffic inside the box.
+const WIRED = 'device=~"en.*|eth.*"';
+export const BEFORE_STOP_QUERIES = {
+  load: "max(max_over_time(node_load1[5m]))",
+  cpuBusy: '100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])))',
+  diskWait: '100 * avg(rate(node_cpu_seconds_total{mode="iowait"}[5m]))',
+  blocked: "max(max_over_time(node_procs_blocked[5m]))",
+  diskBusy: "100 * max(rate(node_disk_io_time_seconds_total[5m]))",
+  memFree: "100 * min(min_over_time(node_memory_MemAvailable_bytes[5m])) / max(node_memory_MemTotal_bytes)",
+  swapUsed: "max(node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes)",
+  // Some sensors report nonsense (255, 65535) when they can't read
+  hottest: "max(max_over_time(node_hwmon_temp_celsius[5m]) < 150)",
+  netIn: `sum(rate(node_network_receive_bytes_total{${WIRED}}[5m]))`,
+  netOut: `sum(rate(node_network_transmit_bytes_total{${WIRED}}[5m]))`,
+};
+// The box's clock at the last scrape before the current boot, i.e. the last
+// time Prometheus heard from it. Up to a day back: a box that stayed off
+// longer is past what this section is for.
+export const LAST_SEEN_QUERY = "max(last_over_time(node_time_seconds[1d]))";
+
+async function apiOnce(base, endpoint, params, fetchImpl) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROMETHEUS_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(`${base}/${endpoint}?${new URLSearchParams(params)}`, { signal: controller.signal });
+    if (!res.ok) throw Error(`Prometheus HTTP error`);
+    const body = await res.json();
+    if (body.status !== "success") throw Error(body.error || "Prometheus query failed");
+    return body.data.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function api(endpoint, params, fetchImpl) {
+  const order = workingBaseIndex === 0 ? [0, 1] : [1, 0];
+  let lastError;
+  for (const i of order) {
+    try {
+      const result = await apiOnce(PROMETHEUS_BASES[i], endpoint, params, fetchImpl);
+      workingBaseIndex = i;
+      return result;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
+}
+
+const finite = v => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * What node-exporter recorded in the 2 hours before the boot before this one
+ * stopped, one row every 5 minutes, the last row at the last scrape.
+ * @param {object} p { bootedAt: this boot's start (ISO), endedAt: the
+ *   previous boot's last journal line (ISO), used when Prometheus has no
+ *   record of the box before this boot }
+ * @returns {Promise<{ lastSeen, rows: [{ t, load, cpuBusy, … }] }|null>}
+ *   lastSeen and t in ISO; a value is null where there was no data (the box
+ *   was off, or Prometheus wasn't running). null when there is no time to
+ *   look at. Throws when Prometheus doesn't answer.
+ */
+export async function fetchBeforeStop({ bootedAt, endedAt }, fetchImpl = fetch) {
+  const bootS = Date.parse(bootedAt) / 1000;
+  const endS = Date.parse(endedAt) / 1000;
+  if (!Number.isFinite(bootS)) return null;
+  const seen = await api("query", { query: LAST_SEEN_QUERY, time: bootS }, fetchImpl);
+  const seenS = finite(seen.length ? seen[0].value[1] : null);
+  const lastSeen = seenS !== null && seenS < bootS ? seenS : null;
+  const until = lastSeen !== null ? lastSeen : Number.isFinite(endS) && endS < bootS ? endS : null;
+  if (until === null) return null;
+  const keys = Object.keys(BEFORE_STOP_QUERIES);
+  const range = { start: until - BEFORE_STOP_WINDOW_S, end: until, step: BEFORE_STOP_STEP_S };
+  const results = await Promise.all(keys.map(key => api("query_range", { query: BEFORE_STOP_QUERIES[key], ...range }, fetchImpl)));
+  const rows = [];
+  for (let i = 0; i <= BEFORE_STOP_WINDOW_S / BEFORE_STOP_STEP_S; i++) {
+    const t = range.start + i * BEFORE_STOP_STEP_S;
+    const row = { t: new Date(t * 1000).toISOString() };
+    keys.forEach((key, k) => {
+      const series = results[k][0];
+      const point = series && series.values.find(([ts]) => Math.abs(Number(ts) - t) < 1);
+      row[key] = point ? finite(point[1]) : null;
+    });
+    rows.push(row);
+  }
+  return { lastSeen: lastSeen !== null ? new Date(lastSeen * 1000).toISOString() : null, rows };
+}
