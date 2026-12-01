@@ -37,7 +37,7 @@ function findingLines(f) {
   return lines;
 }
 
-function boxLines(d) {
+function boxLines(d, beforeStop) {
   const lines = [];
   const h = d.host;
   if (!h) {
@@ -65,7 +65,7 @@ function boxLines(d) {
       for (const l of nic) lines.push(`    ${logLine(l)}`);
     }
     // DAPPMANAGER 10.0.63 and newer: null when there is nothing to say
-    if (h.previousBoot !== undefined) lines.push(...previousBootLines(h.previousBoot));
+    if (h.previousBoot !== undefined) lines.push(...previousBootLines(h.previousBoot, beforeStop));
     if (h.crashDumps !== undefined) lines.push(...crashDumpLines(h.crashDumps));
   }
   if (Array.isArray(d.errors) && d.errors.length) lines.push(`- could not read: ${d.errors.map(scrub).join("; ")}`);
@@ -81,7 +81,7 @@ const PREVIOUS_BOOT_KINDS = [
   ["network", "network"],
 ];
 
-function previousBootLines(p) {
+function previousBootLines(p, beforeStop) {
   if (!p) return ["- boot before this one: not in the journal"];
   const how =
     p.cleanShutdown === true
@@ -99,6 +99,62 @@ function previousBootLines(p) {
   const last = Array.isArray(p.lastLines) ? p.lastLines : [];
   lines.push(last.length ? "    its last kernel lines:" : "    its last kernel lines: none");
   for (const l of last) lines.push(`      ${logLine(l)}`);
+  if (p.cleanShutdown !== true && beforeStop) lines.push(...beforeStopLines(beforeStop));
+  return lines;
+}
+
+const BEFORE_STOP = "    the 2 hours before it stopped";
+const fixed = (v, digits) => (v === null || v === undefined ? "-" : v.toFixed(digits));
+// [header, value of a row]; a column is as wide as its header
+const BEFORE_STOP_COLUMNS = [
+  ["load", r => fixed(r.load, 2)],
+  ["CPU %", r => fixed(r.cpuBusy, 0)],
+  ["disk wait %", r => fixed(r.diskWait, 1)],
+  ["blocked", r => fixed(r.blocked, 0)],
+  ["disk busy %", r => fixed(r.diskBusy, 0)],
+  ["mem free %", r => fixed(r.memFree, 0)],
+  ["swap GB", r => (r.swapUsed === null || r.swapUsed === undefined ? "-" : (r.swapUsed / 1e9).toFixed(1))],
+  ["hottest °C", r => fixed(r.hottest, 0)],
+  ["net in KB/s", r => (r.netIn === null || r.netIn === undefined ? "-" : (r.netIn / 1e3).toFixed(0))],
+  ["net out KB/s", r => (r.netOut === null || r.netOut === undefined ? "-" : (r.netOut / 1e3).toFixed(0))],
+];
+const beforeStopRow = (time, cells) =>
+  `      ${time.padEnd(5)}  ${cells.map((c, i) => c.padStart(Math.max(BEFORE_STOP_COLUMNS[i][0].length, 5))).join("  ")}`;
+const hhmm = iso => String(iso).slice(11, 16);
+
+/**
+ * What Prometheus recorded before the box stopped (see fetchBeforeStop in
+ * health/prometheus.js): { status: "loading"|"ok"|"error"|"not-running",
+ * data, error }. Rows without any value (the box was off, or Prometheus
+ * wasn't running) are folded into one line per gap.
+ */
+function beforeStopLines(bs) {
+  if (bs.status === "loading") return [`${BEFORE_STOP}: still collecting from Prometheus`];
+  if (bs.status === "not-running") return [`${BEFORE_STOP}: not recorded (the Prometheus app is not installed or not running)`];
+  if (bs.status === "error") return [`${BEFORE_STOP}: Prometheus did not answer (${scrub(bs.error || "unknown error")})`];
+  const rows = (bs.data && Array.isArray(bs.data.rows) ? bs.data.rows : []).filter(Boolean);
+  const hasData = r => BEFORE_STOP_COLUMNS.some(([, value]) => value(r) !== "-");
+  if (!rows.some(hasData)) return [`${BEFORE_STOP}: Prometheus has no record of it (is the Node Exporter app installed?)`];
+  const lines = [
+    `${BEFORE_STOP}, from Prometheus (${hhmm(rows[0].t)} to ${hhmm(rows[rows.length - 1].t)} UTC, each row the 5 minutes before it):`,
+    beforeStopRow("time", BEFORE_STOP_COLUMNS.map(([name]) => name)),
+  ];
+  let gap = null;
+  const flush = () => {
+    if (gap) lines.push(`      ${hhmm(gap[0].t)}${gap.length > 1 ? ` to ${hhmm(gap[gap.length - 1].t)}` : ""}: no data (the box was off, or Prometheus was not running)`);
+    gap = null;
+  };
+  for (const r of rows) {
+    if (!hasData(r)) {
+      gap = gap ? [...gap, r] : [r];
+      continue;
+    }
+    flush();
+    lines.push(beforeStopRow(hhmm(r.t), BEFORE_STOP_COLUMNS.map(([, value]) => value(r))));
+  }
+  flush();
+  const seen = bs.data.lastSeen;
+  lines.push(seen ? `    Prometheus last heard from the box at ${seen}` : "    (Prometheus has no last record of the box; the rows end where its journal ends)");
   return lines;
 }
 
@@ -257,6 +313,7 @@ export function buildReport({
   diagnostics = null,
   diagnosticsError = null,
   diagnosticsLoading = false,
+  beforeStop = null,
 }) {
   const d = diagnostics && typeof diagnostics === "object" ? diagnostics : null;
   const head = [];
@@ -280,7 +337,7 @@ export function buildReport({
   // The core sends `internalip` (DAPPMANAGER getParams); `internalIp` is the old spelling.
   head.push(`- node id ${params.nodeid || "?"}`, `- internal IP ${params.internalip || params.internalIp || "?"}`);
   head.push(`- CPU ${stats.cpu || "?"}, memory ${stats.memory || "?"}, disk ${stats.disk || "?"} of ${stats.diskTotal || "?"}`);
-  if (d) head.push(...boxLines(d));
+  if (d) head.push(...boxLines(d, beforeStop));
   else if (!canGetDiagnostics(packages, versions && versions.dappmanager)) head.push(`- Box details need DAPPMANAGER ${DIAGNOSTICS_SINCE} or newer`);
   else if (diagnosticsError) head.push(`- Box details: could not be collected: ${scrub(diagnosticsError)}`);
   else if (diagnosticsLoading) head.push("- Box details: still collecting");
