@@ -31,8 +31,14 @@ async function mockFix() {
   const { default: Toast } = await import("components/toast/Toast");
   const toast = new Toast({ message: FIX_PROGRESS_TEXT, pending: true });
   await new Promise(resolve => setTimeout(resolve, 3000));
-  mockClockNow = { ...(await loadMockClock()), rtcLocal: false, timeDaemon: "chronyd" };
-  toast.resolve({ success: true, message: "Clock: the built-in clock is set correctly; chrony keeps the time now" });
+  // What most real boxes answer: the hardware clock is fixed, chrony can't be
+  // installed, and the finding still goes away.
+  mockClockNow = { ...(await loadMockClock()), rtcLocal: false };
+  toast.resolve({
+    success: true,
+    message:
+      "Clock: the built-in clock is set correctly; chrony could not be installed (the time service in use (systemd-timesyncd 247.3-7+deb11u2) could not be saved for a way back, so chrony was not installed), so the standard time service keeps the time as before",
+  });
 }
 
 export function getClock() {
