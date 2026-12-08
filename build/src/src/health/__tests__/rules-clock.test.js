@@ -13,7 +13,7 @@ describe("clockOff", () => {
         title: "The box's clock is off after restarts",
         why:
           "When your AVADO last started, its clock was 52 minutes fast. Its built-in clock has drifted, so after every restart the time is wrong until it is corrected over the internet. " +
-          "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and installs chrony, which keeps the time exact.",
+          "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and, where it can, installs chrony, which keeps the time exact.",
         fix: { kind: "action", action: "fixClock", label: "Fix the clock" },
         dismissable: true,
       },
@@ -28,10 +28,19 @@ describe("clockOff", () => {
     expect(clockOff({ clock: clock({ offsetAtBootSeconds: -(CLOCK_OFF_SECONDS - 1) }) })).toEqual([]);
   });
 
-  it("gone once fixed (UTC hardware clock and chrony); stays while chrony is missing, to try again", () => {
+  it("gone once the hardware clock is in UTC, with or without chrony", () => {
     expect(clockOff({ clock: clock({ rtcLocal: false, timeDaemon: "chronyd" }) })).toEqual([]);
-    expect(clockOff({ clock: clock({ rtcLocal: false, timeDaemon: "systemd-timesyncd" }) })).toHaveLength(1);
+    // Fix the clock set the hardware clock but could not install chrony (most
+    // boxes: the time service in use can't be saved for a way back). The
+    // offset is from this boot's start; the next start is right.
+    expect(clockOff({ clock: clock({ rtcLocal: false, timeDaemon: "systemd-timesyncd" }) })).toEqual([]);
+    expect(clockOff({ clock: clock({ rtcLocal: false, timeDaemon: null }) })).toEqual([]);
+  });
+
+  it("stays while the hardware clock is in local time, or its mode is not known", () => {
     expect(clockOff({ clock: clock({ rtcLocal: true, timeDaemon: "chronyd" }) })).toHaveLength(1);
+    expect(clockOff({ clock: clock({ rtcLocal: null }) })).toHaveLength(1);
+    expect(clockOff({ clock: clock({ rtcLocal: undefined }) })).toHaveLength(1);
   });
 
   it("nothing without a reading", () => {

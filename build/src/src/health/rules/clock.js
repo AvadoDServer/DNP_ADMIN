@@ -16,16 +16,18 @@ const minutes = s => {
  * corrects it; a clock that started fast also makes Prometheus throw away
  * its data for that long.
  *
- * The fix (fixClock) sets the hardware clock to UTC from the right time and
- * installs chrony. Gone once both are done (the offset itself is this boot's
- * and stays until the next start); while chrony is missing the button
- * stays, to try again.
+ * The fix (fixClock) sets the hardware clock to UTC from the right time and,
+ * where it can, installs chrony. Gone once the hardware clock is in UTC: that
+ * is what makes the next start right (the offset itself is this boot's and
+ * stays until the next start). chrony is not waited for: on most boxes it
+ * can't be installed (the time service in use can't be saved for a way
+ * back), and the standard time service keeps the time.
  */
 export function clockOff({ clock }) {
   if (!clock || typeof clock !== "object") return [];
   const off = clock.offsetAtBootSeconds;
   if (typeof off !== "number" || !Number.isFinite(off) || Math.abs(off) < CLOCK_OFF_SECONDS) return [];
-  if (clock.rtcLocal === false && clock.timeDaemon === "chronyd") return [];
+  if (clock.rtcLocal === false) return [];
   const by = `${minutes(Math.abs(off))} ${off > 0 ? "fast" : "slow"}`;
   return [
     {
@@ -36,7 +38,7 @@ export function clockOff({ clock }) {
       title: "The box's clock is off after restarts",
       why:
         `When your AVADO last started, its clock was ${by}. Its built-in clock has drifted, so after every restart the time is wrong until it is corrected over the internet. ` +
-        "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and installs chrony, which keeps the time exact.",
+        "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and, where it can, installs chrony, which keeps the time exact.",
       fix: { kind: "action", action: "fixClock", label: "Fix the clock" },
       dismissable: true,
     },
