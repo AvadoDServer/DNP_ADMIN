@@ -29,6 +29,15 @@ export function clockOff({ clock }) {
   if (typeof off !== "number" || !Number.isFinite(off) || Math.abs(off) < CLOCK_OFF_SECONDS) return [];
   if (clock.rtcLocal === false) return [];
   const by = `${minutes(Math.abs(off))} ${off > 0 ? "fast" : "slow"}`;
+  // DAPPMANAGER 10.0.68: Fix the clock first finishes an install a power cut
+  // left half-done, and finishing containerd or Docker restarts every app
+  // (Jessiequeen's box, 2026-12-09: the page just lost its connection).
+  const restarts =
+    clock.restartsApps === true
+      ? ` A power cut interrupted a system update on your AVADO (${(clock.unfinishedInstall || [])
+          .filter(p => /^(containerd|docker|runc)/.test(p))
+          .join(", ")}). Fixing the clock finishes it first: all apps restart for about a minute, and this page disconnects and reconnects by itself.`
+      : "";
   return [
     {
       id: "clock-off",
@@ -38,7 +47,8 @@ export function clockOff({ clock }) {
       title: "The box's clock is off after restarts",
       why:
         `When your AVADO last started, its clock was ${by}. Its built-in clock has drifted, so after every restart the time is wrong until it is corrected over the internet. ` +
-        "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and, where it can, installs chrony, which keeps the time exact.",
+        "Validators need the right time, and the monitoring app loses its data meanwhile. Fixing it sets the built-in clock right and, where it can, installs chrony, which keeps the time exact." +
+        restarts,
       fix: { kind: "action", action: "fixClock", label: "Fix the clock" },
       dismissable: true,
     },

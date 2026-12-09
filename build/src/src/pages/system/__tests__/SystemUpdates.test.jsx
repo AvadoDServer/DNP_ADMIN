@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Provider } from "react-redux";
 import { createStore } from "redux";
@@ -12,7 +12,11 @@ const { useHealthMock, getDnpInstalledMock, getCoreUpdateAvailableMock, getCoreD
   getCoreDepsMock: vi.fn(),
 }));
 
+const { installMock, listMock } = vi.hoisted(() => ({ installMock: vi.fn(), listMock: vi.fn() }));
+
 vi.mock("health/HealthProvider", () => ({ useHealth: useHealthMock }));
+vi.mock("API/rpcMethods", () => ({ default: { installPackage: installMock, listPackages: listMock } }));
+vi.mock("API/start", () => ({ getSession: () => ({ isOpen: true }) }));
 vi.mock("services/dnpInstalled/selectors", () => ({ getDnpInstalled: getDnpInstalledMock }));
 vi.mock("services/coreUpdate/selectors", () => ({
   getCoreUpdateAvailable: getCoreUpdateAvailableMock,
@@ -86,5 +90,47 @@ describe("SystemUpdates", () => {
     expect(screen.getByText("DAppManager")).toBeInTheDocument();
     expect(screen.getByText("0.2.0 → 0.2.1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Update system" })).toHaveAttribute("href", "/system/update");
+  });
+
+  describe("Update all", () => {
+    const TEKU = "teku.avado.dnp.dappnode.eth";
+    const RP = "rocketpool.avado.dnp.dappnode.eth";
+    const DM = "dappmanager.dnp.dappnode.eth";
+    const setup = (updates, installed) => {
+      useHealthMock.mockReturnValue({ updates, sources: { updates: "ok" } });
+      getDnpInstalledMock.mockReturnValue(installed);
+      installMock.mockReset();
+      installMock.mockResolvedValue(undefined);
+    };
+    const pkgs = [
+      { name: DM, isCore: true, version: "10.0.67", manifest: { title: "Dappmanager" } },
+      { name: TEKU, isCore: false, version: "0.0.77", manifest: { title: "Teku" } },
+      { name: RP, isCore: false, version: "1.0.1", manifest: { title: "Rocket Pool" } },
+    ];
+
+    it("updates every app one at a time, Dappmanager last, and says when all are done", async () => {
+      setup({ [DM]: { from: "10.0.67", to: "10.0.68" }, [TEKU]: { from: "0.0.77", to: "0.0.82" }, [RP]: { from: "1.0.1", to: "1.0.3" } }, pkgs);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Update all" }));
+      await waitFor(() => expect(screen.getByText(/All apps are updated/)).toBeInTheDocument());
+      expect(installMock.mock.calls.map(c => c[0].id)).toEqual([TEKU, RP, DM]);
+    });
+
+    it("stops at a failed update and says which app and why", async () => {
+      setup({ [TEKU]: { from: "0.0.77", to: "0.0.82" }, [RP]: { from: "1.0.1", to: "1.0.3" } }, pkgs);
+      installMock.mockRejectedValueOnce(Error("Ipfs hash not available"));
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Update all" }));
+      await waitFor(() => expect(screen.getByText("Couldn't update Teku: Ipfs hash not available")).toBeInTheDocument(), { timeout: 4000 });
+      expect(installMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("on a Dappmanager older than 10.0.54 updates only it first and asks to click again", async () => {
+      setup({ [DM]: { from: "10.0.52", to: "10.0.67" }, [TEKU]: { from: "0.0.77", to: "0.0.82" } }, [{ ...pkgs[0], version: "10.0.52" }, pkgs[1]]);
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Update all" }));
+      await waitFor(() => expect(screen.getByText(/Click Update all again/)).toBeInTheDocument());
+      expect(installMock.mock.calls.map(c => c[0].id)).toEqual([DM]);
+    });
   });
 });
