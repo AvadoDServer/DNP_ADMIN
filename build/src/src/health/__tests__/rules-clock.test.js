@@ -20,6 +20,14 @@ describe("clockOff", () => {
     ]);
   });
 
+  it("warns that every app restarts when a cut-off Docker install has to be finished first (DAPPMANAGER 10.0.68)", () => {
+    const [f] = clockOff({ clock: clock({ unfinishedInstall: ["containerd.io", "man-db"], restartsApps: true }) });
+    expect(f.why).toMatch(/A power cut interrupted a system update on your AVADO \(containerd\.io\)\. Fixing the clock finishes it first: all apps restart for about a minute, and this page disconnects and reconnects by itself\.$/);
+    // a half-done package that doesn't restart Docker: no warning
+    const [g] = clockOff({ clock: clock({ unfinishedInstall: ["man-db"], restartsApps: false }) });
+    expect(g.why).not.toMatch(/restart for about a minute/);
+  });
+
   it("slow, hours, and the 2-minute line", () => {
     expect(clockOff({ clock: clock({ offsetAtBootSeconds: -150 }) })[0].why).toContain("its clock was 3 minutes slow.");
     expect(clockOff({ clock: clock({ offsetAtBootSeconds: 3 * 3600 }) })[0].why).toContain("its clock was 3 hours fast.");
