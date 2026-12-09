@@ -109,11 +109,12 @@ describe("SystemUpdates", () => {
     ];
 
     it("updates every app one at a time, Dappmanager last, and says when all are done", async () => {
-      setup({ [DM]: { from: "10.0.67", to: "10.0.68" }, [TEKU]: { from: "0.0.77", to: "0.0.82" }, [RP]: { from: "1.0.1", to: "1.0.3" } }, pkgs);
+      // by store hash, as the auto-updater does: a name alone needs an Ethereum node to resolve
+      setup({ [DM]: { from: "10.0.67", to: "10.0.68", hash: "QmD" }, [TEKU]: { from: "0.0.77", to: "0.0.82", hash: "QmT" }, [RP]: { from: "1.0.1", to: "1.0.3", hash: "QmR" } }, pkgs);
       renderPage();
       fireEvent.click(screen.getByRole("button", { name: "Update all" }));
       await waitFor(() => expect(screen.getByText(/All apps are updated/)).toBeInTheDocument());
-      expect(installMock.mock.calls.map(c => c[0].id)).toEqual([TEKU, RP, DM]);
+      expect(installMock.mock.calls.map(c => c[0].id)).toEqual([`${TEKU}@QmT`, `${RP}@QmR`, `${DM}@QmD`]);
     });
 
     it("stops at a failed update and says which app and why", async () => {

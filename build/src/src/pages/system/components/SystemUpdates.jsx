@@ -73,7 +73,9 @@ function SystemUpdates({ dnpInstalled, coreUpdateAvailable, coreDeps }) {
     const res = await runUpdateAll({
       names: plan.names,
       updates,
-      install: name => api.installPackage({ id: name }),
+      // By store hash, like the auto-updater: a name alone needs an Ethereum
+      // node to resolve ("Can't connect to my.ethchain…")
+      install: name => api.installPackage({ id: updates[name].hash ? `${name}@${updates[name].hash}` : name }),
       listInstalled: () => api.listPackages(),
       isOpen: () => Boolean(getSession() && getSession().isOpen),
       onProgress: ({ name, index, state }) => {
