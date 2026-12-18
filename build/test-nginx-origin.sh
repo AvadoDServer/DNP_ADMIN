@@ -71,6 +71,9 @@ cat > "$TMP/cases" <<'CASES'
 200 GET http://127.0.0.1/ my.ava.do -
 200 GET https://127.0.0.1/ admin.my.ava.do -
 200 GET http://127.0.0.1/ some-other-name.example -
+302 GET http://127.0.0.1/ my.avadopackage.com -
+302 GET http://127.0.0.1/ admin.avadopackage.com -
+200 GET http://127.0.0.1/ my.avadopackage.com.attacker.example -
 CASES
 cat > "$TMP/run.sh" <<'RUN'
 fail=0
@@ -87,6 +90,7 @@ check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: got '$2',
 check "no Origin is passed on to the router" "$(curl -sk -H 'Host: admin.my.ava.do' -H 'Origin: https://admin.my.ava.do' https://127.0.0.1/ws)" "service origin=[]"
 # A web page stored on IPFS must not run with the Admin's own origin
 check "a page from IPFS is sandboxed" "$(curl -skD - -o /dev/null -H 'Host: admin.my.ava.do' https://127.0.0.1/ipfs/QmPage | tr -d '\r' | sed -n 's/^content-security-policy: //Ip')" "sandbox"
+check "the old name leads to the new one" "$(curl -sD - -o /dev/null -H 'Host: my.avadopackage.com' 'http://127.0.0.1/?a=b' | tr -d '\r' | sed -n 's/^location: //Ip')" "http://my.ava.do/?a=b"
 exit $fail
 RUN
 

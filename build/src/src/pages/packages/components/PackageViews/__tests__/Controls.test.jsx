@@ -47,6 +47,13 @@ describe("PackageControls toggle action (Overview tab)", () => {
     expect(mockConfirmStop).not.toHaveBeenCalled();
   });
 
+  it("says Start for an app that was never started, like a restored validator", () => {
+    const dnp = { name: "teku.avado.dnp.dappnode.eth", state: "created", manifest: { title: "Teku" } };
+    render(<PackageControls {...baseProps} dnp={dnp} isCore={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(togglePackage).toHaveBeenCalledWith(dnp.name);
+  });
+
   it("hides Pause entirely for a running core package", () => {
     const dnp = { name: "ipfs.dnp.dappnode.eth", state: "running", isCore: true, manifest: { title: "IPFS" } };
     render(<PackageControls {...baseProps} dnp={dnp} isCore={true} />);

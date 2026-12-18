@@ -15,6 +15,8 @@ import { processDown, appOomKilled, appCrashLooping } from "health/rules/process
 import boxLight from "./fixtures/box-light-2026-10-14.json";
 import { fetchDiskTrend, DISK_QUERIES, resetPrometheusBase } from "health/prometheus";
 
+// Off in the app until its text is approved; tested as if it were on
+vi.mock("health/baseSystem", async original => ({ ...(await original()), SHOW_OLD_BASE_SYSTEM_NOTE: true }));
 vi.mock("services/dnpInstalled/selectors", () => ({ getDnpInstalled: s => s.packages }));
 vi.mock("services/dappnodeStatus/selectors", () => ({
   getDappnodeStats: s => s.stats,

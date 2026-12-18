@@ -5,8 +5,8 @@
  * for a week instead of asking on every visit.
  */
 
-/** false: no note, and the box is not asked */
-export const SHOW_OLD_BASE_SYSTEM_NOTE = true;
+/** false: no note, and the box is not asked. Off until the text is approved. */
+export const SHOW_OLD_BASE_SYSTEM_NOTE = false;
 
 export const BASE_SYSTEM_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const KEY = "avado.baseSystem";

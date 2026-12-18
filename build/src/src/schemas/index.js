@@ -169,7 +169,10 @@ export const dnpInstalledItem = Joi.object({
   // Appended later
   envs: Joi.object(),
   manifest: Joi.object(), // #### Don't check this manifest at all
-});
+})
+  // A newer DAPPMANAGER may send more. Refusing the list for it would leave the
+  // owner without any app in the Admin.
+  .unknown(true);
 
 export const dnpInstalled = Joi.array().items(dnpInstalledItem).required();
 
