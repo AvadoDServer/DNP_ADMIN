@@ -7,7 +7,7 @@
 # Usage: sh build/test-entrypoint-compose-api.sh   (needs Docker)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-IMG=nginx:1.23.1-alpine
+IMG=$(sed -n 's/^FROM .*\(nginx:[^ ]*\).*/\1/p' "$HERE/Dockerfile")
 FAIL=0
 
 # $1 case name, $2 engine API version ("" = no answer), $3 expected: pinned | plain

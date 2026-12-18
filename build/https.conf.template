@@ -4,7 +4,8 @@
 # DAPPMANAGER from iso.ava.do, served at http://dappmanager.my.ava.do) is
 # there and valid; without it the Admin stays http only, as before.
 server {
-    listen       443 ssl http2;
+    listen       443 ssl;
+    http2        on;
 
     ssl_certificate     /etc/nginx/certs/my.ava.do.crt;
     ssl_certificate_key /etc/nginx/certs/my.ava.do.key;

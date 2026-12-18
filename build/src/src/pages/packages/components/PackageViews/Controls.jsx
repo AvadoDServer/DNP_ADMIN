@@ -58,7 +58,7 @@ function PackageControls({
   showToggle &&
     !(isCore && running) &&
     actions.push({
-      name: running ? "Pause" : state === "exited" ? "Start" : "Toggle",
+      name: running ? "Pause" : state === "exited" || state === "created" ? "Start" : "Toggle",
       text: "Toggle the state of the package from running to paused",
       action: () =>
         running ? confirmStopPackage(dnp.name, togglePackage, appTitle(dnp)) : togglePackage(dnp.name),

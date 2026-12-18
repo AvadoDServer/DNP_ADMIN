@@ -10,10 +10,13 @@ import { headBehind, lowPeers, missedAttestations } from "health/rules/chain";
 import { diskFillingUp } from "health/rules/storage";
 import { lostData } from "health/rules/lostData";
 import { ipfsRestarting } from "health/rules/ipfs";
+import { oldBaseSystem } from "health/rules/baseSystem";
 import { processDown, appOomKilled, appCrashLooping } from "health/rules/processes";
 import boxLight from "./fixtures/box-light-2026-10-14.json";
 import { fetchDiskTrend, DISK_QUERIES, resetPrometheusBase } from "health/prometheus";
 
+// Off in the app until its text is approved; tested as if it were on
+vi.mock("health/baseSystem", async original => ({ ...(await original()), SHOW_OLD_BASE_SYSTEM_NOTE: true }));
 vi.mock("services/dnpInstalled/selectors", () => ({ getDnpInstalled: s => s.packages }));
 vi.mock("services/dappnodeStatus/selectors", () => ({
   getDappnodeStats: s => s.stats,
@@ -173,8 +176,8 @@ describe("HealthProvider", () => {
     // chain metrics, no disk forecast), and no validator client is readable
     // from the browser: these never count.
     // Nor can the DAPPMANAGER (none in this list) look for lost data,
-    // report on IPFS or on the programs inside the containers.
-    const skipped = [coreUpdateAvailable, feeRecipientMissing, headBehind, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, processDown, appOomKilled, appCrashLooping];
+    // report on IPFS, the base system or the programs inside the containers.
+    const skipped = [coreUpdateAvailable, feeRecipientMissing, headBehind, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping];
     const total = Number(screen.getByTestId("checksTotal").textContent);
     const passed = Number(screen.getByTestId("checksPassed").textContent);
     expect(total).toBe(ALL_RULES.length - skipped.length);
@@ -206,7 +209,7 @@ describe("HealthProvider", () => {
     expect(screen.getByTestId("allids").textContent).not.toContain("metrics-unavailable");
     // headBehind runs (it has samples); lowPeers (failed) and missedAttestations (no samples) don't,
     // nor the disk forecast (no disk trend).
-    const skipped = [coreUpdateAvailable, feeRecipientMissing, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, processDown, appOomKilled, appCrashLooping];
+    const skipped = [coreUpdateAvailable, feeRecipientMissing, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping];
     expect(Number(screen.getByTestId("checksTotal").textContent)).toBe(ALL_RULES.length - skipped.length);
   });
 
@@ -834,6 +837,50 @@ describe("HealthProvider diagnostics (programs inside the containers)", () => {
     } finally {
       debug.mockRestore();
     }
+  });
+});
+
+describe("HealthProvider base system (the note about an old Debian)", () => {
+  const boxWith = version => ({ ...state, packages: [...state.packages, { name: "dappmanager.dnp.dappnode.eth", isCore: true, version, state: "running", running: true }] });
+  const base = { fetchStoreImpl: async () => ({ packages: [] }), fetchMetricsImpl: async () => null, fetchIpfsHealthImpl: async () => null };
+  const answer = os => vi.fn(async kwargs => ({ containers: [], host: kwargs.host ? { os } : null }));
+  const hostReads = f => f.mock.calls.filter(([k]) => k.host).length;
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("Debian 11: read once after the page has loaded, shown, hideable, and not read again on the next visit", async () => {
+    const fetchDiagnosticsImpl = answer("Debian GNU/Linux 11 (bullseye)");
+    const first = renderWith({ ...base, fetchDiagnosticsImpl }, { dismissId: "old-base-system:11" }, boxWith("10.0.69"));
+    await waitFor(() => expect(fetchDiagnosticsImpl).toHaveBeenCalledTimes(1));
+    expect(hostReads(fetchDiagnosticsImpl)).toBe(0);
+    await act(() => vi.advanceTimersByTimeAsync(21 * 1000));
+    expect(hostReads(fetchDiagnosticsImpl)).toBe(1);
+    expect(screen.getByTestId("ids").textContent).toContain("old-base-system:11");
+    first.unmount();
+
+    renderWith({ ...base, fetchDiagnosticsImpl }, { dismissId: "old-base-system:11" }, boxWith("10.0.69"));
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain("old-base-system:11"));
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60 * 1000));
+    expect(hostReads(fetchDiagnosticsImpl)).toBe(1);
+    fireEvent.click(screen.getByTestId("dismiss-btn"));
+    expect(screen.getByTestId("ids").textContent).not.toContain("old-base-system");
+  });
+
+  it("Debian 13, or a DAPPMANAGER without getDiagnostics: nothing", async () => {
+    const trixie = answer("Debian GNU/Linux 13 (trixie)");
+    const first = renderWith({ ...base, fetchDiagnosticsImpl: trixie }, {}, boxWith("10.0.69"));
+    await act(() => vi.advanceTimersByTimeAsync(21 * 1000));
+    expect(hostReads(trixie)).toBe(1);
+    expect(screen.getByTestId("allids").textContent).not.toContain("old-base-system");
+    first.unmount();
+    localStorage.clear();
+    const old = answer("Debian GNU/Linux 11 (bullseye)");
+    renderWith({ ...base, fetchDiagnosticsImpl: old }, {}, boxWith("10.0.52"));
+    await act(() => vi.advanceTimersByTimeAsync(60 * 1000));
+    expect(old).not.toHaveBeenCalled();
   });
 });
 
