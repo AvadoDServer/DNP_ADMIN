@@ -812,12 +812,12 @@ describe("HealthProvider diagnostics (programs inside the containers)", () => {
   };
   const base = { fetchStoreImpl: async () => ({ packages: [] }), fetchMetricsImpl: async () => null, fetchIpfsHealthImpl: async () => null };
 
-  it("asks a DAPPMANAGER of 10.0.53 for containers and programs only, and shows the stopped program", async () => {
+  it("asks a DAPPMANAGER of 10.0.53 for containers, programs and the clients' sync, and shows the stopped program", async () => {
     const fetchDiagnosticsImpl = vi.fn(async () => tekuDown);
     renderWith({ ...base, fetchDiagnosticsImpl }, {}, withDappmanager("10.0.53"));
     await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(`process-down:${TEKU}`));
     expect(fetchDiagnosticsImpl).toHaveBeenCalledTimes(1);
-    expect(fetchDiagnosticsImpl).toHaveBeenCalledWith({ host: false, network: false, logs: false, clients: false });
+    expect(fetchDiagnosticsImpl).toHaveBeenCalledWith({ host: false, network: false, logs: false, clients: true });
   });
 
   it("never asks an older DAPPMANAGER, and the process checks are not counted", async () => {
@@ -906,7 +906,7 @@ describe("HealthProvider with the test box's light getDiagnostics (2026-10-14)",
     renderWith({ ...base, fetchDiagnosticsImpl }, {}, boxState);
     await waitFor(() => expect(screen.getByTestId("allids").textContent).toContain("process-down:teku.avado.dnp.dappnode.eth"));
     expect(screen.getByTestId("ids").textContent).toContain("process-down:teku.avado.dnp.dappnode.eth");
-    expect(fetchDiagnosticsImpl).toHaveBeenCalledWith({ host: false, network: false, logs: false, clients: false });
+    expect(fetchDiagnosticsImpl).toHaveBeenCalledWith({ host: false, network: false, logs: false, clients: true });
   });
 
   it("the same with the package list at 10.0.53 and no version data yet", async () => {

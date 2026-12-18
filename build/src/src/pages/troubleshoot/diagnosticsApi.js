@@ -7,7 +7,8 @@
  *
  * The diagnostics report asks for everything (`{}`, every probe on) and gives
  * up after DIAGNOSTICS_TIMEOUT_MS; the health poller (HealthProvider) asks
- * for the cheap part only (LIGHT: containers and the programs inside them).
+ * for the cheap part only (LIGHT: containers, the programs inside them and
+ * what each client says about its sync).
  * The shape is documented by health/__tests__/fixtures-diagnostics.js.
  *
  * In mock mode (`yarn dev`, REACT_APP_MOCK_DATA=true) the call is served from
@@ -18,9 +19,9 @@
 
 // The DAPPMANAGER answers within 25 s; the report waits a little longer.
 export const DIAGNOSTICS_TIMEOUT_MS = 30 * 1000;
-// Containers and the programs inside them only (no host, network, logs or
-// client probes): cheap enough for the health check every minute.
-export const LIGHT = { host: false, network: false, logs: false, clients: false };
+// Containers, the programs inside them and the clients' own state (no host,
+// network or logs): cheap enough for the health check every minute.
+export const LIGHT = { host: false, network: false, logs: false, clients: true };
 
 // Loaded on first use: API/rpcMethods brings the WAMP session and the whole
 // redux store with it, which HealthProvider (and its tests) must not import.
