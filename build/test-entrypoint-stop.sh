@@ -6,7 +6,7 @@
 # Usage: sh build/test-entrypoint-stop.sh   (needs Docker)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-IMG=nginx:1.23.1-alpine
+IMG=$(sed -n 's/^FROM .*\(nginx:[^ ]*\).*/\1/p' "$HERE/Dockerfile")
 NAME=admin-entrypoint-stop-test
 STUBS=$(mktemp -d)
 printf '#!/bin/sh\nsleep 100\n' > "$STUBS/node"; cp "$STUBS/node" "$STUBS/docker"; chmod +x "$STUBS/node" "$STUBS/docker"

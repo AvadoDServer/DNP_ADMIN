@@ -14,14 +14,14 @@ RUN ./getVersionData.sh
 RUN NODE_OPTIONS="--max-old-space-size=4048" yarn run build
 RUN echo "====================Finished building Admin website===================="
 
-FROM --platform=linux/amd64 nginx:1.23.1-alpine
+FROM --platform=linux/amd64 nginx:1.30.9-alpine
 RUN mkdir -p /usr/www/adminui 
 COPY --from=build-deps-adminui /usr/src/app/build /usr/www/adminui
 COPY build/nginx.conf /etc/nginx/nginx.conf
 COPY build/admin-locations.conf /etc/nginx/admin-locations.conf
 COPY build/https.conf.template /etc/nginx/https.conf.template
 
-RUN apk add --no-cache nodejs-current npm docker
+RUN apk add --no-cache nodejs npm docker-cli
 
 # Launch command
 COPY build/launchcmd /launchcmd
