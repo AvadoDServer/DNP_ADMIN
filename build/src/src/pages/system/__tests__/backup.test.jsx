@@ -206,6 +206,12 @@ describe("What the last backup left out", () => {
     expect(r.refills).toEqual(["Geth", "MEV-Boost"]);
   });
 
+  it("does not warn about a wallet in Priority Care's app or Tailscale: they have none", () => {
+    const r = notBackedUp([app("care.avado.dnp.dappnode.eth", "Avado Care"), app("tailscale.avado.dnp.dappnode.eth", "Tailscale"), QTUM], [teku]);
+    expect(r.missing).toEqual(["Qtum"]);
+    expect(r.refills).toEqual(["Avado Care", "Tailscale"]);
+  });
+
   it("an app the owner switched off, and large items left out", () => {
     const immich = { ...vw, name: "immich.avado.dnp.dappnode.eth", title: "Immich", hasLarge: true, items: [{ name: "database", included: true }, { name: "library", label: "Photos and videos", large: true, included: false }] };
     const r = notBackedUp([app(teku.name, "Teku"), app(immich.name, "Immich")], [{ ...teku, included: false }, immich]);

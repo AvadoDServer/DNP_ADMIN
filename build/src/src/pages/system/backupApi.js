@@ -83,7 +83,10 @@ export function targetName(t) {
 // Apps with nothing of the owner's to lose: their data comes from the network
 // again, or they are set up again in a minute.
 const REFILL_ROLES = [ROLES.EXECUTION, ROLES.MEV, ROLES.MONITORING, ROLES.REMOTE];
+// Care only reads the box; Tailscale is one sign-in away
+const REFILL_APPS = /^(care|tailscale)\.avado\./;
 const refills = name => {
+  if (REFILL_APPS.test(name)) return true;
   const client = getClient(name);
   return Boolean(client && (REFILL_ROLES.includes(client.role) || (client.role === ROLES.CONSENSUS && !client.holdsKeys)));
 };
