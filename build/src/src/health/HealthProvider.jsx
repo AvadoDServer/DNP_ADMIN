@@ -523,6 +523,8 @@ export function HealthProvider({
       diagnoses,
       chainData,
       updates,
+      // The store's apps, null until read: an update can only come for these
+      storePackages: store.packages,
       // The Admin's own core-update check (services/coreUpdate checkCoreUpdate)
       // is disabled, so "no update" can't be told apart from "never checked":
       // null (coreUpdateAvailable is skipped) unless an update was reported.

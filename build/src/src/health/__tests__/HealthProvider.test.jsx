@@ -12,6 +12,7 @@ import { lostData } from "health/rules/lostData";
 import { ipfsRestarting } from "health/rules/ipfs";
 import { oldBaseSystem } from "health/rules/baseSystem";
 import { processDown, appOomKilled, appCrashLooping } from "health/rules/processes";
+import { networkUpgrade } from "health/rules/networkUpgrade";
 import boxLight from "./fixtures/box-light-2026-10-14.json";
 import { fetchDiskTrend, DISK_QUERIES, resetPrometheusBase } from "health/prometheus";
 
@@ -177,7 +178,7 @@ describe("HealthProvider", () => {
     // from the browser: these never count.
     // Nor can the DAPPMANAGER (none in this list) look for lost data,
     // report on IPFS, the base system or the programs inside the containers.
-    const skipped = [coreUpdateAvailable, feeRecipientMissing, headBehind, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping];
+    const skipped = [coreUpdateAvailable, feeRecipientMissing, headBehind, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping, networkUpgrade];
     const total = Number(screen.getByTestId("checksTotal").textContent);
     const passed = Number(screen.getByTestId("checksPassed").textContent);
     expect(total).toBe(ALL_RULES.length - skipped.length);
@@ -209,8 +210,61 @@ describe("HealthProvider", () => {
     expect(screen.getByTestId("allids").textContent).not.toContain("metrics-unavailable");
     // headBehind runs (it has samples); lowPeers (failed) and missedAttestations (no samples) don't,
     // nor the disk forecast (no disk trend).
-    const skipped = [coreUpdateAvailable, feeRecipientMissing, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping];
+    const skipped = [coreUpdateAvailable, feeRecipientMissing, lowPeers, missedAttestations, diskFillingUp, lostData, ipfsRestarting, oldBaseSystem, processDown, appOomKilled, appCrashLooping, networkUpgrade];
     expect(Number(screen.getByTestId("checksTotal").textContent)).toBe(ALL_RULES.length - skipped.length);
+  });
+
+  // The client's own answer, the store and the date together
+  describe("a client too old for the network upgrade", () => {
+    const TEKU = "teku.avado.dnp.dappnode.eth";
+    const withTeku = {
+      ...state,
+      packages: [
+        { name: TEKU, version: "0.0.81", state: "running", running: true, manifest: { title: "Teku" } },
+        { name: "dappmanager.dnp.dappnode.eth", version: "10.0.72", state: "running", running: true, isCore: true, manifest: {} },
+      ],
+    };
+    const diagnostics = forks => ({
+      containers: [{ id: TEKU, version: "0.0.81", processes: [] }],
+      clients: [{ id: TEKU, role: "beacon", network: "mainnet", api: { reachable: true }, ...forks }],
+    });
+    const at = (date, storeVersion, forks) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: date });
+      renderWith(
+        {
+          fetchStoreImpl: async () => ({ packages: [{ manifest: { name: TEKU, version: storeVersion } }] }),
+          fetchMetricsImpl: async () => null,
+          fetchDiagnosticsImpl: async () => diagnostics(forks),
+        },
+        {},
+        withTeku
+      );
+    };
+    const tooOld = { forks: { chainId: 1, gloasEpoch: null } };
+    const ids = () => screen.getByTestId("ids").textContent.split(",");
+    afterEach(() => vi.useRealTimers());
+
+    it("before the day, with an update in the store", async () => {
+      at(Date.UTC(2026, 11, 20), "0.0.82", tooOld);
+      await waitFor(() => expect(ids()).toContain("network-upgrade"));
+    });
+
+    it("from 12 January, with no update in the store yet", async () => {
+      at(Date.UTC(2027, 0, 13), "0.0.81", tooOld);
+      await waitFor(() => expect(ids()).toContain("network-upgrade-soon"));
+    });
+
+    it("after it", async () => {
+      at(Date.UTC(2027, 0, 27), "0.0.82", tooOld);
+      await waitFor(() => expect(ids()).toContain("network-upgrade-missed"));
+      expect(screen.getByTestId("verdict").textContent).toBe("Action required");
+    });
+
+    it("an older DAPPMANAGER does not ask the clients: nothing", async () => {
+      at(Date.UTC(2027, 0, 27), "0.0.82", {});
+      await waitFor(() => expect(ids()).toContain("updates-available"));
+      expect(screen.getByTestId("ids").textContent).not.toContain("network-upgrade");
+    });
   });
 
   it("useHealth store failure: marks updates failed and still renders", async () => {
