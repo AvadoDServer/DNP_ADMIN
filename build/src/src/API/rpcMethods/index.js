@@ -1,4 +1,5 @@
 import { getSession } from "../start";
+import callWhenReady from "../callWhenReady";
 import Toast from "components/toast/Toast";
 // Modules
 import dappmanager from "./dappmanager";
@@ -83,8 +84,7 @@ async function wrapCall({ event, args = [], kwargs = {}, options = {} }) {
     if (!session) throw Error("Session object is not defined");
     if (!session.isOpen) throw Error("Connection is not open");
 
-    const res = await session
-      .call(event, args, kwargs)
+    const res = await callWhenReady(session, event, args, kwargs)
       .then(JSON.parse)
       .catch(e => {
         // crossbar return errors in a specific format
