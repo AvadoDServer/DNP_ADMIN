@@ -83,8 +83,9 @@ const run = async () => {
             console.log(`faulty version.. installing new version`);
 
             // Make sure the Avado IPFS nodes are connected
-            peerConnect("/ip4/38.242.212.220/tcp/4001/p2p/12D3KooWLjrbkVPEtL2FwQEb1nCns7CiMez6gufggUjKZGoHH5sk")
-            peerConnect("/ip4/80.208.229.228/tcp/4001/ipfs/QmdCwmHn59PtBraBEsuJWymSgbjC9VGLuZXxendPHSMZFr")
+            // (the DAPPMANAGER's IPFS_STORE_PEERS)
+            peerConnect("/ip4/193.77.62.65/tcp/4001/p2p/12D3KooWRzB1bqrouQvRzj6KG8yLMaGBdnabpqGQav5ftEgi2H7F")
+            peerConnect("/ip4/89.142.199.58/tcp/4001/p2p/12D3KooWE7jVMykmZjKiPh5hXJmAgBinE6LDKchLiQAuyJiixmsY")
 
             // target 10.0.45: QmXFqzk96k2uqHSyFkEj8qwbF36XM8pEuJr1ZnFcJanS3s
 
