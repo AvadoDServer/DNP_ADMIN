@@ -52,8 +52,9 @@ const IPFS_HEALTH_INTERVAL = 2 * 60 * 1000;
 // getClock: how far the clock was off at this boot's start changes only with
 // a restart or a fix (which reads it again at once)
 const CLOCK_INTERVAL = 30 * 60 * 1000;
-// getDiagnostics with containers and their programs only (one docker inspect
-// and a supervisorctl status per app): often enough that a program that
+// getDiagnostics with containers, their programs and the clients' own sync
+// state (one docker inspect and a supervisorctl status per app, a few
+// requests per client): often enough that a program that
 // stopped inside a running container shows within a minute or two.
 const DIAGNOSTICS_INTERVAL = 60 * 1000;
 // The base system is read (at most once a week, health/baseSystem.js) after
@@ -165,8 +166,8 @@ export function HealthProvider({
   const [ipfsTick, setIpfsTick] = useState(0);
   const fetchIpfsHealthRef = useRef(fetchIpfsHealthImpl);
   fetchIpfsHealthRef.current = fetchIpfsHealthImpl;
-  // DAPPMANAGER getDiagnostics (10.0.53 and newer), containers and their
-  // programs only: null until read, and with an older DAPPMANAGER (the
+  // DAPPMANAGER getDiagnostics (10.0.53 and newer), containers, their
+  // programs and the clients' sync: null until read, and with an older DAPPMANAGER (the
   // process rules are then skipped).
   const [diagnostics, setDiagnostics] = useState(null);
   const fetchDiagnosticsRef = useRef(fetchDiagnosticsImpl);
@@ -557,6 +558,8 @@ export function HealthProvider({
       // render them directly (Home's chain strip).
       packages,
       chainData,
+      // The last getDiagnostics: `clients` has each client's own sync state
+      diagnostics,
       findings,
       allFindings,
       verdict: verdictOf(findings),

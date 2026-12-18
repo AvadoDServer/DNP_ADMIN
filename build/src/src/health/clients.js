@@ -227,6 +227,8 @@ const table = [
 // keys, except Prysm's beacon chain: Prysm's validator is its own app
 // (eth2validator).
 const NO_VALIDATOR_CLIENT = new Set(["prysm-beacon-chain-mainnet.avado.dnp.dappnode.eth"]);
+// ... and that one is the other half: it asks the beacon chain app and does not follow the chain itself
+const NO_BEACON_NODE = new Set(["eth2validator.avado.dnp.dappnode.eth"]);
 
 const byName = Object.fromEntries(
   table.map(([name, role, network, label, promClient]) => [
@@ -240,6 +242,7 @@ const byName = Object.fromEntries(
       canResetData: role === ROLES.EXECUTION,
       canResetBeacon: role === ROLES.CONSENSUS && canResetBeaconName(name),
       holdsKeys: role === ROLES.CONSENSUS && !NO_VALIDATOR_CLIENT.has(name),
+      followsChain: role === ROLES.CONSENSUS && !NO_BEACON_NODE.has(name),
       pruneAdvice:
         role === ROLES.EXECUTION ? EXECUTION_PRUNE : role === ROLES.CONSENSUS ? CONSENSUS_ADVICE : null,
     },

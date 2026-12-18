@@ -19,25 +19,49 @@ function findSample(samples, client) {
   return (samples || []).find(s => s.client === client.promClient && s.network === client.network) || null;
 }
 
-// One of: "unknown" (no chain data yet), "error" (DAPPMANAGER couldn't reach
-// the client to ask — `{ error: true, message }`, no `syncing` field, so it
-// must never fall through to "synced"), "syncing" (chainData says so),
-// "behind" (chainData says synced, but Prometheus shows it has drifted more
-// than 2 slots behind wall-clock), "synced" (in step, with or without
-// metrics to confirm it).
-function chainState({ chainEntry, progress }) {
-  if (!chainEntry) return "unknown";
-  if (chainEntry.error) return "error";
-  if (chainEntry.syncing) return "syncing";
-  if (progress && progress.behind > 2) return "behind";
-  return "synced";
+// What the client says about itself, from the DAPPMANAGER's getDiagnostics
+// (10.0.53 and newer). The main source: the DAPPMANAGER sends chainData only
+// for apps with a "chain" in their manifest, and no consensus client has one.
+function ownState(check) {
+  const api = check && check.api;
+  if (!api) return null;
+  if (!api.reachable) return { state: "error", message: api.error };
+  const s = api.syncing;
+  if (!s) return null;
+  if (s.isSyncing) return { state: "syncing" };
+  if (s.elOffline || s.isOptimistic) return { state: "waiting" };
+  return { state: "synced" };
 }
 
-const DOT_TONE = { unknown: "neutral", error: "warning", syncing: "warning", behind: "warning", synced: "success" };
+// One of: "stopped", "error" (the DAPPMANAGER couldn't reach the client to
+// ask; a chainData entry is then `{ error: true, message }` without `syncing`,
+// so it must never fall through to "synced"), "syncing", "waiting" (the
+// execution client is missing or behind), "behind" (synced by its own word,
+// but Prometheus shows it more than 2 slots behind wall-clock), "synced" (in
+// step, with or without metrics to confirm it), "unknown" (nothing yet).
+function chainState({ pkg, chainEntry, check, progress }) {
+  if (pkg.running === false) return { state: "stopped" };
+  const said = chainEntry
+    ? { state: chainEntry.error ? "error" : chainEntry.syncing ? "syncing" : "synced", message: chainEntry.message }
+    : ownState(check) || { state: progress ? "synced" : "unknown" };
+  return said.state === "synced" && progress && progress.behind > 2 ? { state: "behind" } : said;
+}
+
+const DOT_TONE = {
+  unknown: "neutral",
+  stopped: "neutral",
+  error: "warning",
+  syncing: "warning",
+  waiting: "warning",
+  behind: "warning",
+  synced: "success",
+};
 
 function simpleSentence(clientLabel, state, progress) {
   if (state === "unknown") return "Waiting for chain data.";
+  if (state === "stopped") return `${clientLabel} is stopped.`;
   if (state === "error") return `${clientLabel} can't be reached.`;
+  if (state === "waiting") return `${clientLabel} is waiting for its execution client.`;
   if (state === "syncing") return `${clientLabel} is syncing with the network.`;
   if (state === "behind") return `${clientLabel} is ${progress.behind} slots behind.`;
   return progress ? `${clientLabel} is in step with the network.` : `${clientLabel} is synced.`;
@@ -101,11 +125,11 @@ function networkRank(network) {
   return i === -1 ? NETWORK_ORDER.length : i;
 }
 
-// Every installed consensus client gets its own row (a box can follow
+// Every installed app that follows a chain gets its own row (a box can follow
 // Ethereum and Gnosis at the same time). Clients on retired networks are
 // left out, unless they are all the box has.
 export function chainClients(packages) {
-  const all = clientsByRole(packages, ROLES.CONSENSUS);
+  const all = clientsByRole(packages, ROLES.CONSENSUS).filter(({ client }) => client.followsChain);
   const live = all.filter(({ client }) => !(NETWORKS[client.network] && NETWORKS[client.network].retired));
   const shown = live.length > 0 ? live : all.slice(0, 1);
   return shown
@@ -114,7 +138,7 @@ export function chainClients(packages) {
     .map(({ entry }) => entry);
 }
 
-function ChainRow({ pkg, client, chainData, metrics, metricsFetchedAt, checkedAt, isAdvanced }) {
+function ChainRow({ pkg, client, chainData, check, metrics, metricsFetchedAt, checkedAt, isAdvanced }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const networkLabel = (NETWORKS[client.network] && NETWORKS[client.network].label) || client.network;
@@ -130,7 +154,7 @@ function ChainRow({ pkg, client, chainData, metrics, metricsFetchedAt, checkedAt
     : null;
   const peersSample = metrics && findSample(metrics.peers, client);
 
-  const state = chainState({ chainEntry, progress });
+  const { state, message } = chainState({ pkg, chainEntry, check, progress });
   const sentence = simpleSentence(client.label, state, progress);
   const metricsUnavailable = metrics == null;
   const expanded = isAdvanced || detailsOpen;
@@ -159,10 +183,12 @@ function ChainRow({ pkg, client, chainData, metrics, metricsFetchedAt, checkedAt
         </div>
       ) : (
         <>
-          {state === "error" ? (
+          {state === "stopped" ? (
+            simpleLine
+          ) : state === "error" ? (
             <div className="flex flex-col gap-2">
               {simpleLine}
-              {chainEntry.message && <p className="mb-0 break-words text-sm text-fg-subtle">{chainEntry.message}</p>}
+              {message && <p className="mb-0 break-words text-sm text-fg-subtle">{message}</p>}
             </div>
           ) : metricsUnavailable ? (
             <div className="flex flex-col gap-2">
@@ -208,7 +234,7 @@ function ChainRow({ pkg, client, chainData, metrics, metricsFetchedAt, checkedAt
  * no consensus client is installed.
  */
 export default function ChainStatus() {
-  const { packages, chainData, metrics, metricsFetchedAt, checkedAt } = useHealth();
+  const { packages, chainData, diagnostics, metrics, metricsFetchedAt, checkedAt } = useHealth();
   const { isAdvanced } = useMode();
 
   const clients = chainClients(packages);
@@ -226,6 +252,7 @@ export default function ChainStatus() {
             pkg={pkg}
             client={client}
             chainData={chainData}
+            check={((diagnostics && diagnostics.clients) || []).find(c => c && c.id === pkg.name)}
             metrics={metrics}
             metricsFetchedAt={metricsFetchedAt}
             checkedAt={checkedAt}

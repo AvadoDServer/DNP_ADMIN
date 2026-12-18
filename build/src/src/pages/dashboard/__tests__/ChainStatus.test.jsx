@@ -339,3 +339,73 @@ describe("ChainStatus — one row per consensus client", () => {
     expect(screen.getByText(/Goerli/)).toBeInTheDocument();
   });
 });
+
+// The state a client gives about itself (DAPPMANAGER getDiagnostics). No consensus client of the store
+// reports chain data, so without this every staker's Home said "Waiting for chain data." for good.
+describe("ChainStatus — the client's own sync state", () => {
+  const teku = { name: "teku.avado.dnp.dappnode.eth", running: true };
+  const checked = (pkg, api) => ({ packages: [pkg], diagnostics: { clients: [{ id: pkg.name, role: "consensus", api }] } });
+  const at = syncing => ({ reachable: true, syncing: { isSyncing: false, headSlot: 100, syncDistance: 0, isOptimistic: false, elOffline: false, ...syncing } });
+  const row = overrides => {
+    useHealthMock.mockReturnValue(health(overrides));
+    return render(<ChainStatus />).container;
+  };
+
+  it("is synced", () => {
+    const c = row(checked(teku, at({})));
+    expect(screen.getByText("Teku is synced.")).toBeInTheDocument();
+    expect(c.querySelector(".bg-success")).not.toBeNull();
+  });
+
+  it("is syncing", () => {
+    row(checked(teku, at({ isSyncing: true, syncDistance: 41000 })));
+    expect(screen.getByText("Teku is syncing with the network.")).toBeInTheDocument();
+  });
+
+  it.each([{ elOffline: true }, { isOptimistic: true }])("is not called synced while the execution client is missing or behind: %j", syncing => {
+    const c = row(checked(teku, at(syncing)));
+    expect(screen.getByText("Teku is waiting for its execution client.")).toBeInTheDocument();
+    expect(c.querySelector(".bg-success")).toBeNull();
+  });
+
+  it("does not answer", () => {
+    row(checked(teku, { reachable: false, error: "connect ECONNREFUSED" }));
+    expect(screen.getByText("Teku can't be reached.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText("connect ECONNREFUSED")).toBeInTheDocument();
+  });
+
+  it("is stopped, whatever was known about it before", () => {
+    const stopped = { ...teku, running: false };
+    row({ ...checked(stopped, at({})), chainData: [{ name: "Teku", syncing: false }] });
+    expect(screen.getByText("Teku is stopped.")).toBeInTheDocument();
+  });
+
+  it("uses the metrics when the box has no answer of the client (DAPPMANAGER before 10.0.53)", () => {
+    row({ packages: [teku], metrics: { headSlot: [{ client: "teku", network: "mainnet", value: 100 }], peers: [] } });
+    expect(screen.getByText("Teku is in step with the network.")).toBeInTheDocument();
+  });
+
+  it("still calls out a client that says synced but is behind by the metrics", () => {
+    row({ ...checked(teku, at({})), metrics: { headSlot: [{ client: "teku", network: "mainnet", value: 90 }], peers: [] } });
+    expect(screen.getByText("Teku is 10 slots behind.")).toBeInTheDocument();
+  });
+
+  it("waits when nothing is known yet", () => {
+    row({ packages: [teku], diagnostics: null });
+    expect(screen.getByText("Waiting for chain data.")).toBeInTheDocument();
+  });
+
+  it("has one row for Prysm: its validator app does not follow the chain itself", () => {
+    const beacon = { name: "prysm-beacon-chain-mainnet.avado.dnp.dappnode.eth", running: true };
+    const validator = { name: "eth2validator.avado.dnp.dappnode.eth", running: true };
+    const { diagnostics } = checked(beacon, at({}));
+    row({ packages: [validator, beacon], diagnostics });
+    expect(screen.getAllByTestId("chain-row")).toHaveLength(1);
+    expect(screen.getByText("Prysm beacon chain is synced.")).toBeInTheDocument();
+  });
+
+  it("shows nothing for a Prysm validator alone", () => {
+    expect(row({ packages: [{ name: "eth2validator.avado.dnp.dappnode.eth", running: true }] })).toBeEmptyDOMElement();
+  });
+});
