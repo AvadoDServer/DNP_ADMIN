@@ -409,6 +409,9 @@ const healthyDiagnostics = {
         peers: 78,
       },
       validators: { count: 4 },
+      // DAPPMANAGER 10.0.72: the next network upgrade, as the client has it
+      // (null: it did not say; gloasEpoch null: it has no date for it)
+      forks: { chainId: 1, gloasEpoch: 505600 },
     },
     {
       id: NETHERMIND,
@@ -417,6 +420,7 @@ const healthyDiagnostics = {
       network: "mainnet",
       api: { reachable: true, version: "Nethermind/v1.33.1", syncing: { currentBlock: 23571234, highestBlock: 23571234, startingBlock: 0, synced: true }, peers: 50 },
       validators: null,
+      forks: { chainId: 1, lastForkTime: 1800974423 },
     },
   ],
 };

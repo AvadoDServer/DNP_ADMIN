@@ -12,6 +12,7 @@ import { ipfsRestarting } from "./ipfs";
 import { clockOff } from "./clock";
 import { oldBaseSystem } from "./baseSystem";
 import { processDown, appOomKilled, appCrashLooping } from "./processes";
+import { networkUpgrade } from "./networkUpgrade";
 
 // portsClosed, noUpnp and noNatLoopback (./access) are left out: the core no
 // longer sends the router params they read (DAPPMANAGER getParams has
@@ -32,4 +33,5 @@ export const ALL_RULES = [
   clockOff,
   oldBaseSystem,
   processDown, appOomKilled, appCrashLooping,
+  networkUpgrade,
 ];
