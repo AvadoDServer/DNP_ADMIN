@@ -63,6 +63,7 @@ export const mockLostData = [
 // Scenarios for `yarn dev`: open the Admin with ?mock=<name> (in the address
 // before the #, or after it). Known: "ipfs-restarting", "teku-down" (the
 // diagnostics of ticket-0928, see pages/troubleshoot/diagnosticsApi.js),
+// "old-base" (the same call, a box on Debian 11),
 // "hot" (a box running hot, see mockTemperatures), "clock-off" (a box whose
 // clock was 52 minutes fast when it started, see mockClock).
 export function mockScenario() {

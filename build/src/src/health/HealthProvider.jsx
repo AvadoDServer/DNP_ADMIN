@@ -14,6 +14,7 @@ import { trackUpdateAges } from "./updateAges";
 import { CARE_PACKAGE, careFindingsFromStatus, fetchCareStatus, mergeCareFindings } from "./careFindings";
 import { PROMETHEUS_PACKAGE, canFindLostData, canResetIpfsData, canGetDiagnostics, canFixClock } from "./clients";
 import { getClock, subscribeClockFix } from "./clockApi";
+import { SHOW_OLD_BASE_SYSTEM_NOTE, readBaseSystem, rememberedBaseSystem } from "./baseSystem";
 import { listLostData } from "pages/packages/lostDataApi";
 import { getIpfsHealth, noteIpfsHealth, ipfsResetState, subscribeIpfsReset } from "pages/system/ipfsResetApi";
 import { getDiagnostics, LIGHT as LIGHT_DIAGNOSTICS } from "pages/troubleshoot/diagnosticsApi";
@@ -55,6 +56,9 @@ const CLOCK_INTERVAL = 30 * 60 * 1000;
 // and a supervisorctl status per app): often enough that a program that
 // stopped inside a running container shows within a minute or two.
 const DIAGNOSTICS_INTERVAL = 60 * 1000;
+// The base system is read (at most once a week, health/baseSystem.js) after
+// the page has loaded, not together with everything else it asks the box.
+const BASE_SYSTEM_DELAY_MS = 20 * 1000;
 const UPDATE_AGES_KEY = "avado.updateAges";
 
 // When each pending update was first seen, kept in this browser so the
@@ -477,6 +481,27 @@ export function HealthProvider({
     };
   }, [diagnosticsAllowed, tick]);
 
+  // Which Debian the box runs, for the note about an old one
+  const [baseSystem, setBaseSystem] = useState(null);
+  const nodeid = params.nodeid || (import.meta.env.REACT_APP_MOCK_DATA ? "mock" : undefined);
+  useEffect(() => {
+    if (!SHOW_OLD_BASE_SYSTEM_NOTE || !diagnosticsAllowed || !nodeid) return undefined;
+    const known = rememberedBaseSystem(nodeid);
+    if (known) {
+      setBaseSystem(known);
+      return undefined;
+    }
+    let cancelled = false;
+    const t = setTimeout(
+      () => readBaseSystem({ nodeid, fetch: kwargs => fetchDiagnosticsRef.current(kwargs) }).then(b => !cancelled && setBaseSystem(b)),
+      BASE_SYSTEM_DELAY_MS
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [diagnosticsAllowed, nodeid]);
+
   const updates = useMemo(
     () => (store.packages ? computeUpdates(store.packages, packages) : null),
     [store.packages, packageKey]
@@ -510,6 +535,7 @@ export function HealthProvider({
       ipfsReset,
       diagnostics,
       clock,
+      baseSystem,
       sources: { updates: store.status, metrics: metrics.status },
       // Recomputed whenever this memo re-runs, which includes every metrics
       // poll (`metrics` is a dep below). head-behind is the only rule that
@@ -570,7 +596,7 @@ export function HealthProvider({
         setDismissVersion(v => v + 1);
       },
     };
-  }, [ready, packages, stats, params, diagnoses, chainData, updates, updateAges, feeRecipients, careFindings, lostData, ipfsHealth, ipfsReset, diagnostics, clock, refreshLostData, coreAvailable, metrics, diskTrend, store, dismissVersion]);
+  }, [ready, packages, stats, params, diagnoses, chainData, updates, updateAges, feeRecipients, careFindings, lostData, ipfsHealth, ipfsReset, diagnostics, clock, baseSystem, refreshLostData, coreAvailable, metrics, diskTrend, store, dismissVersion]);
 
   return <HealthContext.Provider value={value}>{children}</HealthContext.Provider>;
 }
