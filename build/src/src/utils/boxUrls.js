@@ -40,3 +40,13 @@ export const secureUrlForHere = () => `${SECURE_ADMIN_URL}/${(typeof window !== 
  * a plain-http frame inside a secure page.
  */
 export const isBlockedFrame = url => isSecurePage() && /^http:\/\//i.test(String(url || ""));
+
+/**
+ * The https address of an app page. Newer apps answer there too, with the
+ * box's *.my.ava.do certificate, so an https Admin can show them. Only for
+ * pages of this box on port 80 or 81 (eth2validator); null for all others.
+ */
+export const secureTwin = url => {
+  const [, host, path] = /^http:\/\/([a-z0-9-]+\.my\.ava\.do)(?::8[01])?(\/.*)?$/i.exec(String(url || "")) || [];
+  return host ? `https://${host}${path || "/"}` : null;
+};
