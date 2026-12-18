@@ -4,8 +4,8 @@ import { connect } from "react-redux";
 import { createStructuredSelector } from "reselect";
 import { useHealth } from "health/HealthProvider";
 import { getDnpInstalled } from "services/dnpInstalled/selectors";
-import { getCoreUpdateAvailable, getCoreDeps } from "services/coreUpdate/selectors";
-import { appTitle } from "health/rules/apps";
+import { appTitle, joinNames } from "health/rules/apps";
+import { isAutoUpdateOn } from "health/rules/updates";
 import api from "API/rpcMethods";
 import { getSession } from "API/start";
 import { planUpdateAll, runUpdateAll, ADMIN, DAPPMANAGER } from "pages/system/updateAll";
@@ -47,12 +47,48 @@ function AppUpdateRow({ pkg, update, state }) {
 }
 
 /**
- * `dnpInstalled` / `coreUpdateAvailable` / `coreDeps` come from `connect`
- * below; `updates` / `sources` come straight from `useHealth()`, same as
- * every other page that reads app health (AppCard, AppPage, ...).
+ * Whether the system apps (Dappmanager, Admin, DNS, WiFi, ...) are up to date,
+ * from the same comparison with the store as the list above. The DAPPMANAGER
+ * installs their updates by itself, one an hour, so one that waits is news,
+ * not a problem. "Up to date" is only said when they were really compared.
  */
-function SystemUpdates({ dnpInstalled, coreUpdateAvailable, coreDeps }) {
-  const { updates, sources } = useHealth();
+function SystemStatus({ dnpInstalled, updates, storePackages, sources }) {
+  const cores = (dnpInstalled || []).filter(p => p && p.isCore);
+  const inStore = new Set((storePackages || []).map(p => p && p.manifest && p.manifest.name));
+  const waiting = cores.filter(p => updates && updates[p.name]);
+  const byItself = waiting.filter(isAutoUpdateOn).map(appTitle);
+  const byHand = waiting.filter(p => !isAutoUpdateOn(p)).map(appTitle);
+  let text;
+  if (sources && sources.updates === "loading") text = "Checking for updates…";
+  else if (sources && sources.updates === "failed") text = "Can't check right now: your AVADO can't reach the AVADO store.";
+  else if (!cores.some(p => inStore.has(p.name))) text = "Can't check right now. Try again in a few minutes.";
+  else if (!waiting.length) text = "Your AVADO system is up to date.";
+  if (text) return <p className="mb-0 text-sm text-fg-muted">{text}</p>;
+  return (
+    <div className="flex flex-col gap-2 text-sm text-fg-muted">
+      {byItself.length > 0 && (
+        <p className="mb-0">
+          {byItself.length > 1 ? "Updates are" : "An update is"} ready for {joinNames(byItself)}. Your AVADO installs{" "}
+          {byItself.length > 1 ? "them" : "it"} by itself, usually within a day. You don't need to do anything.
+        </p>
+      )}
+      {byHand.length > 0 && (
+        <p className="mb-0">
+          Automatic updates are off for {joinNames(byHand)}. Click Update in the list above to install{" "}
+          {byHand.length > 1 ? "their updates" : "its update"}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * `dnpInstalled` comes from `connect` below; `updates` / `storePackages` /
+ * `sources` come straight from `useHealth()`, same as every other page that
+ * reads app health (AppCard, AppPage, ...).
+ */
+function SystemUpdates({ dnpInstalled }) {
+  const { updates, storePackages, sources } = useHealth();
   const rows = Object.entries(updates || {}).map(([name, update]) => ({
     pkg: (dnpInstalled || []).find(p => p.name === name) || { name },
     update,
@@ -139,36 +175,8 @@ function SystemUpdates({ dnpInstalled, coreUpdateAvailable, coreDeps }) {
       </Card>
 
       <SectionHeader title="System update" />
-      <Card padding="lg">
-        {coreUpdateAvailable ? (
-          <div className="flex flex-col gap-4">
-            <ul className="flex flex-col gap-1.5">
-              {(coreDeps || []).map(dep => (
-                <li
-                  key={dep.name}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 text-sm text-fg-muted"
-                >
-                  <span className="min-w-0 break-words font-medium text-fg">
-                    {appTitle({ name: dep.name, manifest: dep.manifest })}
-                  </span>
-                  <span className="font-mono text-xs">
-                    {dep.from} → {dep.to}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <Button as={Link} to="/system/update" variant="primary" size="sm" className="flex-shrink-0">
-                Update system
-              </Button>
-              <p className="mb-0 text-sm text-fg-muted">
-                Keep your AVADO powered on during the update. It takes a few minutes.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <p className="mb-0 text-sm text-fg-muted">Your AVADO system is up to date.</p>
-        )}
+      <Card padding="lg" data-testid="system-update">
+        <SystemStatus dnpInstalled={dnpInstalled} updates={updates} storePackages={storePackages} sources={sources} />
       </Card>
     </div>
   );
@@ -176,8 +184,6 @@ function SystemUpdates({ dnpInstalled, coreUpdateAvailable, coreDeps }) {
 
 const mapStateToProps = createStructuredSelector({
   dnpInstalled: getDnpInstalled,
-  coreUpdateAvailable: getCoreUpdateAvailable,
-  coreDeps: getCoreDeps,
 });
 
 export default connect(mapStateToProps)(SystemUpdates);
