@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { getDnpInstalled } from "services/dnpInstalled/selectors";
 import { getDappmanagerVersionData } from "services/dappnodeStatus/selectors";
 import { canBackup, backupNeedsUpdate } from "health/clients";
+import { joinNames } from "health/rules/apps";
+import { dismiss, isDismissed } from "health/dismissals";
 import Card from "components/ui/Card";
 import Button from "components/ui/Button";
 import ProgressBar from "components/ui/ProgressBar";
@@ -23,6 +25,8 @@ import {
   humanDate,
   targetName,
   jobText,
+  notBackedUp,
+  warningTexts,
   MIN_PASSPHRASE,
   OLD_CORE_TEXT,
 } from "../backupApi";
@@ -310,25 +314,54 @@ function JobCard({ job, apps }) {
 
 /* ------------------------------ status ------------------------------ */
 
+const Warnings = ({ results, apps }) =>
+  warningTexts(results, apps).map(w => (
+    <Note key={w.text} tone={w.tone}>
+      {w.text}
+    </Note>
+  ));
+
 function LastBackup({ status }) {
   const last = status.last;
   if (!last) return <p className="mb-0 text-sm text-fg-muted">No backup yet.</p>;
   const failed = (last.apps || []).filter(a => !a.ok);
-  if (!last.ok)
-    return (
-      <Note tone="danger">
-        The last backup ({humanDate(last.at)}) did not work: {last.error || failed.map(a => `${a.title}: ${a.error}`).join("; ")}
-      </Note>
-    );
   const size = (last.apps || []).reduce((s, a) => s + (a.bytes || 0), 0);
   return (
-    <Note tone="success">
-      Last backup {humanDate(last.endedAt || last.at)}: {(last.apps || []).map(a => a.title).join(", ")} ({humanSize(size)}).
+    <>
+      {last.ok ? (
+        <Note tone="success">
+          Last backup {humanDate(last.endedAt || last.at)}: {(last.apps || []).map(a => a.title).join(", ")} ({humanSize(size)}).
+        </Note>
+      ) : (
+        <Note tone="danger">
+          The last backup ({humanDate(last.at)}) did not work: {last.error || failed.map(a => `${a.title}: ${a.error}`).join("; ")}
+        </Note>
+      )}
+      <Warnings results={last.apps} apps={status.apps} />
+    </>
+  );
+}
+
+/** The installed apps and large items a backup does not hold, in one note.
+ * The list of apps to change that is there once backups are set up. */
+function NotCovered({ left, setUp }) {
+  const { missing, off, large } = left;
+  if (!missing.length && !off.length && !large.length) return null;
+  return (
+    <Note>
+      {missing.length > 0 && (
+        <span className="block">
+          Not in the backup: {joinNames(missing)}. If {missing.length > 1 ? "they hold" : "it holds"} a wallet or keys, keep your own copy of those.
+        </span>
+      )}
+      {off.length > 0 && <span className="block">Switched off{setUp ? " under More options" : ""}: {joinNames(off)}.</span>}
+      {large.length > 0 && <span className="block">Left out because of the size: {joinNames(large)}. You can add {large.length > 1 ? "them" : "it"} {setUp ? "under More options" : "once backups are set up"}.</span>}
     </Note>
   );
 }
 
-function WhatIsIncluded({ status, onChange }) {
+function WhatIsIncluded({ status, left, onChange }) {
+  const apps = status.apps || [];
   const [saving, setSaving] = useState(false);
   const change = async (name, patch) => {
     setSaving(true);
@@ -341,8 +374,8 @@ function WhatIsIncluded({ status, onChange }) {
   return (
     <div className="flex flex-col gap-3">
       <h3 className="mb-0 text-sm font-semibold text-fg">What is backed up</h3>
-      {!status.apps.length && <p className="mb-0 text-sm text-fg-muted">No app with data to back up is installed.</p>}
-      {status.apps.map(a => (
+      {!apps.length && <p className="mb-0 text-sm text-fg-muted">No app with data to back up is installed.</p>}
+      {apps.map(a => (
         <div key={a.name} className="flex flex-col gap-1.5">
           <Check
             checked={a.included}
@@ -372,12 +405,18 @@ function WhatIsIncluded({ status, onChange }) {
           )}
         </div>
       ))}
+      {left.refills.length > 0 && (
+        <p className="mb-0 text-xs text-fg-subtle">
+          {joinNames(left.refills)} {left.refills.length > 1 ? "are" : "is"} not in the backup either.{" "}
+          {left.refills.length > 1 ? "They download their data again, or are quick to set up again." : "It downloads its data again, or is quick to set up again."}
+        </p>
+      )}
       <p className="mb-0 text-xs text-fg-subtle">Each app's settings are always included. The last 4 backups and one per month are kept.</p>
     </div>
   );
 }
 
-function StatusCard({ status, onBackup, onRestore, onOptions, onChangePlace, busy, error }) {
+function StatusCard({ status, left, onBackup, onRestore, onOptions, onChangePlace, busy, error }) {
   const [more, setMore] = useState(false);
   return (
     <Card as="section" aria-labelledby="backup-title" padding="lg" className="flex flex-col gap-4">
@@ -388,6 +427,7 @@ function StatusCard({ status, onBackup, onRestore, onOptions, onChangePlace, bus
         <p className="mb-0 text-sm text-fg-muted">Saved encrypted to {targetName(status.target)}.</p>
       </div>
       <LastBackup status={status} />
+      <NotCovered left={left} setUp />
       {status.weeklyNote && status.weekly && <Note tone="warning">Weekly backup: {status.weeklyNote.message}</Note>}
       {error && (
         <Note tone="danger" role="alert">
@@ -411,7 +451,7 @@ function StatusCard({ status, onBackup, onRestore, onOptions, onChangePlace, bus
         </button>
         {more && (
           <div className="mt-3 flex flex-col gap-4">
-            <WhatIsIncluded status={status} onChange={onOptions} />
+            <WhatIsIncluded status={status} left={left} onChange={onOptions} />
             <Button variant="ghost" size="sm" className="self-start" onClick={onChangePlace}>
               Use another disk, a NAS or a new passphrase
             </Button>
@@ -613,13 +653,20 @@ export function RestoreCard({ status, onClose, onStarted, installedNames }) {
   );
 }
 
-function RestoreResult({ result, onClose }) {
-  if (!result) return null;
+// A result from before this many days is not brought up again
+const RESTORE_RESULT_DAYS = 7;
+const restoreId = r => `restore:${r && r.at}`;
+/** A restore's result the owner has not closed yet: the page may have been
+ * closed while it ran, or the DAPPMANAGER restarted (then it has no `apps`) */
+const isNewResult = r =>
+  Boolean(r && r.at) && Date.now() - Date.parse(r.at) < RESTORE_RESULT_DAYS * 24 * 60 * 60 * 1000 && !isDismissed(restoreId(r));
+
+function RestoreResult({ result, apps, onClose }) {
   const ok = (result.apps || []).filter(a => a.ok);
   const bad = (result.apps || []).filter(a => !a.ok);
   return (
     <Card as="section" padding="lg" className="flex flex-col gap-3" aria-live="polite">
-      <h2 className="mb-0 font-display text-lg font-semibold text-fg">{result.ok ? "Restored" : "Restore finished with problems"}</h2>
+      <h2 className="mb-0 font-display text-lg font-semibold text-fg">{result.ok ? "Restored" : ok.length ? "Restore finished with problems" : "The restore did not work"}</h2>
       {ok.length > 0 && <Note tone="success">Restored: {ok.map(a => a.title).join(", ")}.</Note>}
       {bad.map(a => (
         <Note key={a.name} tone="danger">
@@ -627,6 +674,7 @@ function RestoreResult({ result, onClose }) {
         </Note>
       ))}
       {result.error && <Note tone="danger">{result.error}</Note>}
+      <Warnings results={ok} apps={apps} />
       {(result.keptStopped || []).map(a => (
         <p key={a.name} className="mb-0 text-sm text-fg">
           {a.title} is stopped. Start it only when the old AVADO is off for good:{" "}
@@ -652,7 +700,10 @@ export function BackupPanel({ pollMs = 2000 }) {
   const [view, setView] = useState("home"); // home | setup | restore
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [showRestoreResult, setShowRestoreResult] = useState(false);
+  // restoreId of the result there was when a restore was started here (false:
+  // none was started here); any other result after that is the new one
+  const [resultBefore, setResultBefore] = useState(false);
+  const [closedResult, setClosedResult] = useState(null);
   const timer = useRef(null);
 
   const load = useCallback(async () => {
@@ -693,16 +744,22 @@ export function BackupPanel({ pollMs = 2000 }) {
   const running = status.job && !status.job.done;
   if (running) return <JobCard job={status.job} apps={status.apps} />;
 
-  if (showRestoreResult && status.lastRestore)
+  const result = status.lastRestore;
+  const resultIsNew = resultBefore === false ? isNewResult(result) : restoreId(result) !== resultBefore;
+  if (result && resultIsNew && restoreId(result) !== closedResult)
     return (
       <RestoreResult
-        result={status.lastRestore}
+        result={result}
+        apps={status.apps}
         onClose={() => {
-          setShowRestoreResult(false);
+          dismiss(restoreId(result));
+          setClosedResult(restoreId(result));
           setView("home");
         }}
       />
     );
+
+  const left = notBackedUp(packages, status.apps);
 
   if (view === "restore")
     return (
@@ -711,7 +768,7 @@ export function BackupPanel({ pollMs = 2000 }) {
         installedNames={installedNames}
         onClose={() => setView("home")}
         onStarted={() => {
-          setShowRestoreResult(true);
+          setResultBefore(restoreId(status.lastRestore));
           kick();
         }}
       />
@@ -727,6 +784,7 @@ export function BackupPanel({ pollMs = 2000 }) {
             kick();
           }}
         />
+        {!status.setUp && <NotCovered left={left} />}
         {status.setUp && (
           <Button variant="ghost" className="self-start" onClick={() => setView("home")}>
             Cancel
@@ -743,6 +801,7 @@ export function BackupPanel({ pollMs = 2000 }) {
   return (
     <StatusCard
       status={status}
+      left={left}
       busy={busy}
       error={error}
       onBackup={async () => {
