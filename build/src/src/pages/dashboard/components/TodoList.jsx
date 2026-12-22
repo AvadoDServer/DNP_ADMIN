@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "react-toastify";
 import AppAvatar from "components/ui/AppAvatar";
 import Button from "components/ui/Button";
 import { cn } from "components/ui/cn";
 import FixButton, { isIpfsReset } from "components/health/FixButton";
 import SeverityIcon from "components/health/SeverityIcon";
 import useFindingAbout from "components/health/useFindingAbout";
-import { canDismiss, stoppedApp } from "health/dismissals";
+import { stoppedApp } from "health/dismissals";
 import { useHealth } from "health/HealthProvider";
 import { IpfsResetStatus } from "pages/system/components/IpfsReset";
 import { isProblem } from "../todo";
@@ -14,6 +15,24 @@ import { isProblem } from "../todo";
 const PROBLEMS_SHOWN = 6;
 const TIPS_SHOWN = 3;
 const LINK = "font-medium text-accent hover:underline";
+// A finger's height on a phone
+const TAP = "inline-flex min-h-[40px] items-center sm:min-h-[28px]";
+const QUIET = `${TAP} font-medium text-fg-muted hover:text-fg hover:underline`;
+
+/** Puts a finding away, and for a while offers to take it back: it may be a slip on a real problem. */
+function usePutAway() {
+  const { dismiss, undismiss } = useHealth();
+  return (key, title) => {
+    dismiss(key);
+    const id = toast(
+      <div className="flex items-center justify-between gap-4 pr-3 font-sans text-sm">
+        <span className="min-w-0 break-words">{`Hidden on Home: ${title}`}</span>
+        <Button size="sm" variant="secondary" onClick={() => { undismiss(key); toast.dismiss(id); }}>Undo</Button>
+      </div>,
+      { position: toast.POSITION.BOTTOM_RIGHT, autoClose: 10000, closeOnClick: false }
+    );
+  };
+}
 
 function Chevron({ open }) {
   return (
@@ -29,7 +48,7 @@ function Chevron({ open }) {
  * On a phone a closed entry is its title only and the button follows the
  * explanation; from sm the button always sits at the end of the title line.
  */
-function Row({ item, open, onToggle, action, children }) {
+function Row({ item, open, onToggle, action, actionWhenOpen = true, children }) {
   const panelId = `todo-${item.id.replace(/[^\w-]/g, "-")}`;
   return (
     <li className="flex gap-3 py-3.5 first:pt-0 last:pb-0" data-testid="todo-row">
@@ -46,7 +65,7 @@ function Row({ item, open, onToggle, action, children }) {
             <span className="min-w-0 break-words">{item.title}</span>
             <Chevron open={open} />
           </button>
-          {action && <div className={cn("order-last sm:order-none", !open && "hidden sm:block")}>{action}</div>}
+          {action && <div className={cn("order-last sm:order-none", !(open && actionWhenOpen) && "hidden sm:block")}>{action}</div>}
           {open && (
             <div id={panelId} className="flex basis-full flex-col gap-3 text-sm text-fg-muted sm:-mt-1 [&>p]:max-w-[68ch] [&>ol]:max-w-[68ch]">
               {children}
@@ -60,16 +79,16 @@ function Row({ item, open, onToggle, action, children }) {
 
 function FindingItem({ item, first }) {
   const { finding } = item;
-  const { dismiss } = useHealth();
+  const putAway = usePutAway();
   const about = useFindingAbout(finding);
   const [open, setOpen] = useState(first);
   const toggle = () => setOpen(o => !o);
   const links = [
-    about.secondary && <Link to={about.secondary.to} className={LINK}>{about.secondary.label}</Link>,
-    about.learnMore && <a href={about.learnMore} target="_blank" rel="noopener noreferrer" className={LINK}>Read more</a>,
-    about.chart && <a href={about.chart} target="_blank" rel="noopener noreferrer" className={LINK}>See the chart</a>,
-    canDismiss(finding) && (
-      <button type="button" className="font-medium hover:text-fg hover:underline" onClick={() => dismiss(finding.id)}>
+    about.secondary && <Link to={about.secondary.to} className={cn(TAP, LINK)}>{about.secondary.label}</Link>,
+    about.learnMore && <a href={about.learnMore} target="_blank" rel="noopener noreferrer" className={cn(TAP, LINK)}>Read more</a>,
+    about.chart && <a href={about.chart} target="_blank" rel="noopener noreferrer" className={cn(TAP, LINK)}>See the chart</a>,
+    finding.dismissKey && (
+      <button type="button" className={QUIET} onClick={() => putAway(finding.dismissKey, item.title)}>
         {stoppedApp(finding.id) ? "I stopped it on purpose" : "Hide this"}
       </button>
     ),
@@ -91,7 +110,7 @@ function FindingItem({ item, first }) {
       )}
       {isIpfsReset(finding) && <IpfsResetStatus />}
       {links.length > 0 && (
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
+        <div className="flex flex-wrap gap-x-5">
           {links.map((link, i) => <React.Fragment key={i}>{link}</React.Fragment>)}
         </div>
       )}
@@ -101,7 +120,7 @@ function FindingItem({ item, first }) {
 
 /** Several stopped apps in one entry. Every app is started on its own: two clients with the same keys get slashed. */
 function StoppedAppsItem({ item, first }) {
-  const { dismiss } = useHealth();
+  const putAway = usePutAway();
   const [open, setOpen] = useState(first);
   const toggle = () => setOpen(o => !o);
   return (
@@ -109,7 +128,8 @@ function StoppedAppsItem({ item, first }) {
       item={item}
       open={open}
       onToggle={toggle}
-      action={!open && <Button size="sm" variant="secondary" onClick={toggle}>Choose what to start</Button>}
+      action={<Button size="sm" variant="secondary" aria-expanded={open} onClick={toggle}>Choose what to start</Button>}
+      actionWhenOpen={false}
     >
       <p className="mb-0">
         {item.severity === "critical"
@@ -119,22 +139,27 @@ function StoppedAppsItem({ item, first }) {
           <strong className="font-semibold text-fg"> Start only the one your validators are in: the same key running in two apps gets slashed, which costs you ETH.</strong>
         )}
       </p>
-      <ul className="mb-0 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+      <ul className="mb-0 divide-y divide-border">
         {item.apps.map(({ finding, pkg, name }) => (
-          <li key={finding.id} className="flex min-h-[44px] items-center gap-3">
-            <AppAvatar pkg={pkg} size={28} />
-            <Link to={`/packages/${finding.appId}`} className="min-w-0 flex-1 break-words font-medium text-fg hover:text-fg hover:underline">{name}</Link>
+          <li key={finding.id} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2">
+            <span className="flex min-w-0 grow basis-40 items-center gap-3">
+              <AppAvatar pkg={pkg} size={28} />
+              <Link to={`/packages/${finding.appId}`} className="min-w-0 break-words font-medium text-fg hover:text-fg hover:underline">{name}</Link>
+            </span>
+            <span className="order-last flex basis-full gap-5 pl-10 sm:order-none sm:basis-auto sm:pl-0">
+              {finding.dismissKey && (
+                <button type="button" aria-label={`I stopped it on purpose: ${name}`} className={QUIET} onClick={() => putAway(finding.dismissKey, `${name} is stopped`)}>
+                  I stopped it on purpose
+                </button>
+              )}
+              {finding.secondary && (
+                <Link to={finding.secondary.to} aria-label={`Logs: ${name}`} className={QUIET}>Logs</Link>
+              )}
+            </span>
             <FixButton finding={finding} variant="secondary" about={name} />
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="self-start font-medium hover:text-fg hover:underline"
-        onClick={() => item.apps.forEach(a => dismiss(a.finding.id))}
-      >
-        I stopped these on purpose
-      </button>
     </Row>
   );
 }

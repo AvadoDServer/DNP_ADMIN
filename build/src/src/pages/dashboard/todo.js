@@ -2,7 +2,10 @@ import { getClient, NETWORKS } from "health/clients";
 import { appTitle, joinNames } from "health/rules/apps";
 
 const STOPPED = "app-stopped:";
+// An app whose keys may already run in another app ("Open the app" instead of
+// "Start it", health/rules/apps.js) keeps its own entry and its own warning.
 const isStopped = f => String(f.id).startsWith(STOPPED);
+const canJoin = f => isStopped(f) && !(f.fix && f.fix.kind === "link");
 
 /** An app's name on Home: the short one of a staking client ("Prysm beacon chain"), else its title. */
 export function shortTitle(pkg) {
@@ -33,15 +36,15 @@ function sharesKeys(names) {
  *   [{ id, severity, title, names, apps: [{ finding, pkg, name }], sharesKeys }]
  */
 export function todoItems(findings, packages) {
-  const stopped = (findings || []).filter(isStopped);
+  const stopped = (findings || []).filter(canJoin);
   const bySeverity = s => stopped.filter(f => f.severity === s);
   const done = new Set();
   const items = [];
 
   for (const f of findings || []) {
-    const group = isStopped(f) ? bySeverity(f.severity) : [];
+    const group = canJoin(f) ? bySeverity(f.severity) : [];
     if (group.length < 2) {
-      const pkg = group.length && (packages || []).find(p => p && p.name === f.appId);
+      const pkg = isStopped(f) && (packages || []).find(p => p && p.name === f.appId);
       items.push({ id: f.id, severity: f.severity, title: pkg ? `${shortTitle(pkg)} is stopped` : f.title, finding: f });
       continue;
     }

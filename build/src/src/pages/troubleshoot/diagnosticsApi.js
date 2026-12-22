@@ -35,6 +35,8 @@ const loadMock = () =>
       ? f.ticket0928.diagnostics
       : state.mockScenario() === "syncing"
         ? f.syncingDiagnostics
+        : state.mockScenario() === "stopped"
+        ? { ...f.healthy.diagnostics, clients: [], containers: state.mockStoppedContainers }
         : state.mockScenario() === "old-base"
           ? { ...f.healthy.diagnostics, host: { ...f.healthy.diagnostics.host, os: "Debian GNU/Linux 11 (bullseye)" } }
           : f.healthy.diagnostics

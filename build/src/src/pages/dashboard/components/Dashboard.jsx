@@ -68,7 +68,7 @@ function Dashboard({
   return (
     <div className="grid animate-fade-in grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_288px] lg:gap-7">
       <div className="flex min-w-0 flex-col gap-6">
-        <VerdictPanel catchingUp={networks.some(n => n.summary.state === "syncing")} />
+        <VerdictPanel catchingUp={networks.some(n => n.catchingUp)} />
 
         {/* While the box still has the factory password avado; closes with
             "Not now" or once the password is changed */}

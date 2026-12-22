@@ -2,8 +2,10 @@ import React from "react";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import VerdictPanel, { VerdictView } from "pages/dashboard/components/VerdictPanel";
+import { toast } from "react-toastify";
 import { runFixAction } from "health/fixActions";
 
+vi.mock("react-toastify", () => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn(), POSITION: {} }) }));
 const { health, mode } = vi.hoisted(() => ({ health: { current: null }, mode: { isAdvanced: false } }));
 vi.mock("health/HealthProvider", () => ({ useHealth: () => health.current }));
 vi.mock("settings/ModeProvider", () => ({ useMode: () => mode }));
@@ -16,7 +18,8 @@ vi.mock("pages/system/components/IpfsReset", () => ({
 }));
 
 beforeEach(() => {
-  health.current = { packages: [], dismiss: vi.fn() };
+  health.current = { packages: [], dismiss: vi.fn(), undismiss: vi.fn() };
+  toast.mockClear();
   mode.isAdvanced = false;
   runFixAction.mockClear();
 });
@@ -34,7 +37,7 @@ const element = (findings, props) => (
       checkedAt={new Date(0)}
       onRefresh={() => {}}
       checksPassed={12}
-      packages={[]}
+      packages={[{ name: "teku.avado.dnp.dappnode.eth" }]}
       {...props}
     />
   </MemoryRouter>
@@ -180,6 +183,7 @@ describe("stopped apps", () => {
     view([f("a", "critical"), start(NIMBUS), start(NETHERMIND)]);
     expect(screen.queryByRole("button", { name: /Start it/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Choose what to start" }));
+    expect(screen.getByRole("button", { name: "Choose what to start" })).toHaveAttribute("aria-expanded", "true");
     const buttons = screen.getAllByRole("button", { name: /^Start it: / });
     expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["Start it: Nimbus", "Start it: Nethermind"]);
     expect(screen.queryByRole("button", { name: /all/i })).not.toBeInTheDocument();
@@ -194,15 +198,27 @@ describe("stopped apps", () => {
     expect(screen.getByText(/Start only the one your validators are in/)).toBeInTheDocument();
   });
 
-  it("stopped on purpose: puts away exactly these findings", () => {
-    const { unmount } = view([start(NIMBUS), start(TEKU), f("b", "warning")]);
-    fireEvent.click(screen.getByRole("button", { name: "I stopped these on purpose" }));
-    expect(health.current.dismiss.mock.calls).toEqual([[`app-stopped:${NIMBUS}`], [`app-stopped:${TEKU}`]]);
-    unmount();
-    health.current.dismiss.mockClear();
-    view([start(NIMBUS)]);
-    fireEvent.click(screen.getByRole("button", { name: "I stopped it on purpose" }));
-    expect(health.current.dismiss).toHaveBeenCalledWith(`app-stopped:${NIMBUS}`);
+  it("each app: its logs, and one at a time put away as stopped on purpose, where that is allowed", () => {
+    const secondary = { kind: "link", to: "/packages/x/logs", label: "See why in the logs" };
+    view([{ ...start(NIMBUS), secondary, dismissKey: "nimbus@1" }, { ...start(NETHERMIND), secondary }]);
+    expect(screen.getAllByRole("link", { name: /^Logs: / })).toHaveLength(2);
+    // Nethermind has no dismissKey: a running client needs it
+    fireEvent.click(screen.getByRole("button", { name: /I stopped it on purpose/ }));
+    expect(health.current.dismiss.mock.calls).toEqual([["nimbus@1"]]);
+    // A slip can be taken back
+    const [content] = toast.mock.calls[0];
+    render(content);
+    expect(screen.getByText("Hidden on Home: Nimbus is stopped")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(health.current.undismiss).toHaveBeenCalledWith("nimbus@1");
+  });
+
+  it("an app whose keys may run in another app keeps its own entry and warning", () => {
+    const careful = { ...start(TEKU), why: "Start it only if they were not moved to Nimbus", ...link("Open the app") };
+    view([careful, start(NETHERMIND), start("geth.eth")]);
+    expect(screen.getByText(/Start it only if they were not moved to Nimbus/)).toBeInTheDocument();
+    expect(title("Teku is stopped")).toBeInTheDocument();
+    expect(title("2 staking apps are stopped")).toBeInTheDocument();
   });
 });
 
@@ -267,8 +283,8 @@ describe("Priority Care prompt", () => {
 });
 
 describe("Hiding tips", () => {
-  const tip = { id: "remote-access-missing", severity: "info", topic: "access", title: "Remote access", dismissable: true };
-  const twoApps = { id: "two-validator-clients:mainnet", severity: "warning", topic: "setup", title: "Nimbus and Teku are both installed", dismissable: true };
+  const tip = { id: "remote-access-missing", severity: "info", topic: "access", title: "Remote access", dismissable: true, dismissKey: "remote-access-missing" };
+  const twoApps = { id: "two-validator-clients:mainnet", severity: "warning", topic: "setup", title: "Nimbus and Teku are both installed", dismissable: true, dismissKey: "two-validator-clients:mainnet" };
 
   it("Home offers Hide on what can be hidden, and on nothing else", () => {
     view([twoApps, f("disk-high", "warning"), tip]);

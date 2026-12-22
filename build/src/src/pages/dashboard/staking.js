@@ -1,4 +1,5 @@
 import { clientsByRole, NETWORKS, ROLES } from "health/clients";
+import { appStatus } from "components/appStatus";
 import { epochProgress } from "health/chainProgress";
 import { shortTitle } from "./todo";
 
@@ -89,9 +90,19 @@ const WORDS = {
   waiting: "Waiting for the execution client",
 };
 
+// The DAPPMANAGER calls a restarting, crashed or paused container "running" too
+function containerState(pkg) {
+  const { key, label, tone } = appStatus(pkg);
+  if (pkg.running === false || key === "stopped") return { state: "stopped", tone: TONE.stopped, text: WORDS.stopped };
+  if (key === "restarting") return { state: "error", tone, text: label };
+  if (key === "crashed" || key === "paused") return { state: "stopped", tone, text: label };
+  return null;
+}
+
 function clientRow({ pkg, client }, { chainData, diagnostics, metrics, sampleAt }) {
   const row = { key: pkg.name, pkg, name: shortTitle(pkg), client, peers: null, keys: null, message: null, progress: null };
-  if (pkg.running === false) return { ...row, state: "stopped", tone: TONE.stopped, text: WORDS.stopped };
+  const down = containerState(pkg);
+  if (down) return { ...row, ...down };
 
   const execution = client.role === ROLES.EXECUTION;
   const entry = findChainEntry(chainData, pkg.name);
@@ -134,29 +145,35 @@ function clientRow({ pkg, client }, { chainData, diagnostics, metrics, sampleAt 
   };
 }
 
-// The network as a whole follows its best consensus client: a box can keep a
-// second, stopped one around.
-const BEST_FIRST = ["synced", "behind", "syncing", "waiting", "error", "running", "stopped"];
-function summaryOf(following) {
+/*
+ * The network as a whole: judged by the clients that run and may hold keys,
+ * by the worst of them, since that is where validators fail. Without one, by
+ * the best client there is: a box can keep a second, stopped one around.
+ */
+const BEST_FIRST = ["synced", "running", "behind", "syncing", "waiting", "error", "stopped"];
+function summaryOf(following, hasExecution) {
   if (!following.length) return { state: "missing", tone: "warning", text: "Not following the chain" };
-  const best = [...following].sort((a, b) => BEST_FIRST.indexOf(a.state) - BEST_FIRST.indexOf(b.state))[0];
+  const ranked = rows => [...rows].sort((a, b) => BEST_FIRST.indexOf(a.state) - BEST_FIRST.indexOf(b.state));
+  const holding = ranked(following.filter(r => r.state !== "stopped" && r.keys !== 0));
+  const { state, tone, text: own, name } = holding.length ? holding[holding.length - 1] : ranked(following)[0];
+  if (!hasExecution && state !== "stopped" && state !== "synced") return { state: "missing", tone: "warning", text: "Needs an execution client" };
   const text = {
     synced: "In step with the network",
-    behind: best.text,
+    behind: own,
     syncing: "Catching up with the network",
     waiting: "Waiting for the execution client",
-    error: `${best.name} is not answering`,
+    error: own === WORDS.error ? `${name} is not answering` : `${name} is restarting`,
     running: "Running",
     stopped: "Not running",
-  }[best.state];
-  return { state: best.state, tone: best.tone, text };
+  }[state];
+  return { state, tone, text };
 }
 
 const NETWORK_ORDER = ["mainnet", "gnosis"];
 const networkRank = n => (NETWORK_ORDER.includes(n) ? NETWORK_ORDER.indexOf(n) : NETWORK_ORDER.length);
 
 /**
- * @returns {Array} [{ network, label, summary: { state, tone, text }, parts: [{ role,
+ * @returns {Array} [{ network, label, summary: { state, tone, text }, catchingUp, parts: [{ role,
  *   rows: [row], missing }], progress }], Ethereum mainnet first. [] when the
  *   box has no execution or consensus client. A retired network is left out
  *   unless it is all the box has.
@@ -179,6 +196,12 @@ export function stakingNetworks({ packages, chainData, diagnostics, metrics, met
       const rowsOf = list => list.map(entry => clientRow(entry, context));
 
       const following = rowsOf(here(consensus).filter(({ client }) => client.followsChain));
+      // Without a running consensus client an execution client gets no new
+      // blocks, so what it calls synced may be days old
+      const led = following.some(row => row.state !== "stopped");
+      const executing = rowsOf(here(execution)).map(row =>
+        !led && row.state === "synced" ? { ...row, state: "running", tone: TONE.running, text: WORDS.running } : row
+      );
       // Prysm's validator is an app of its own
       const validatorApps = rowsOf(here(consensus).filter(({ client }) => !client.followsChain));
       // ... in every other client the keys live inside the consensus client
@@ -187,7 +210,7 @@ export function stakingNetworks({ packages, chainData, diagnostics, metrics, met
         .map(row => ({ key: `keys:${row.key}`, pkg: row.pkg, name: row.keys ? plural(row.keys, "validator key") : "No validator keys yet", in: row.name, tone: row.keys ? row.tone : "neutral" }));
 
       const parts = [
-        { role: "Execution client", rows: rowsOf(here(execution)), missing: "execution" },
+        { role: "Execution client", rows: executing, missing: "execution" },
         { role: "Consensus client", rows: following, missing: "consensus" },
         {
           role: "Validators",
@@ -204,9 +227,7 @@ export function stakingNetworks({ packages, chainData, diagnostics, metrics, met
             pkg,
             name: client.label,
             client,
-            tone: pkg.running === false ? "neutral" : "success",
-            state: pkg.running === false ? "stopped" : "running",
-            text: pkg.running === false ? "Stopped" : "Running",
+            ...(containerState(pkg) || { state: "running", tone: "success", text: WORDS.running }),
           })),
         },
       ].filter(part => part.rows.length || part.missing);
@@ -215,7 +236,9 @@ export function stakingNetworks({ packages, chainData, diagnostics, metrics, met
       return {
         network,
         label: (NETWORKS[network] && NETWORKS[network].label) || network,
-        summary: summaryOf(following),
+        summary: summaryOf(following, executing.length > 0),
+        // Any of its clients: validators wait for the execution client too
+        catchingUp: [...executing, ...following].some(row => row.state === "syncing" || row.state === "waiting"),
         parts,
         progress: best ? best.progress : null,
       };

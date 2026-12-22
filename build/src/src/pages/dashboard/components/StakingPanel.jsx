@@ -14,7 +14,7 @@ const MISSING = {
   consensus: { tone: "warning", text: "None installed", action: "Install one", to: "/installer?category=ethstaking" },
 };
 
-const ROW = "grid min-h-[52px] grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-4 rounded-control px-3 py-2 sm:grid-cols-[12px_128px_minmax(0,1fr)_auto]";
+const ROW = "grid min-h-[52px] grid-cols-[12px_minmax(min-content,1fr)_auto] items-center gap-x-4 rounded-control px-3 py-2 sm:grid-cols-[12px_128px_minmax(0,1fr)_auto]";
 
 /**
  * The line down the left side joins the parts a validator depends on, one to

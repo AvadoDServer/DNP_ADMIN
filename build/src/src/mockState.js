@@ -83,6 +83,11 @@ export const mockLostData = (scenarioPackages(mockScenario(), []) || [{ name: lo
   ? lostData
   : [];
 
+// getDiagnostics' containers of the "stopped" box: when each app stopped
+export const mockStoppedContainers = (scenarioPackages("stopped", []) || [])
+  .filter(p => !p.running)
+  .map(p => ({ id: p.name, name: p.name, state: "exited", finishedAt: "2026-12-18T14:20:00.000Z", processes: [], log: { lines: [], errors: [], errorCount: 0 } }));
+
 // Temperatures (DAPPMANAGER 10.0.62 getTemperatures), served by
 // pages/dashboard/temperatures.js in mock mode: an AMD box with two NVMe
 // drives (ticket-0932's). "hot": that box one minute after boot, before its

@@ -452,23 +452,24 @@ describe("HealthProvider dismissals", () => {
     expect(screen.getByTestId("ids").textContent).not.toContain("remote-access-missing");
   });
 
-  it("an app stopped on purpose leaves Home only, and is reported again after it has run", async () => {
-    const stoppedId = "app-stopped:nimbus.avado.dnp.dappnode.eth";
-    const stopped = { packages: [{ ...state.packages[0], state: "exited", running: false }] };
-    const first = renderWith(okStore, { dismissId: stoppedId }, stopped);
-    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(stoppedId));
+  it("an app stopped on purpose leaves Home only, and is reported again when it stops another time", async () => {
+    const id = "nimbus.avado.dnp.dappnode.eth";
+    const stopped = {
+      ...state,
+      packages: [{ ...state.packages[0], state: "exited", running: false }, { name: "dappmanager.dnp.dappnode.eth", version: "10.0.72", isCore: true, state: "running", running: true }],
+      dappmanagerVersionData: { version: "10.0.72" },
+    };
+    const stoppedAt = finishedAt => ({ ...okStore, fetchDiagnosticsImpl: async () => ({ containers: [{ id, finishedAt }], clients: [] }) });
+    const first = renderWith(stoppedAt("2026-12-01T10:00:00Z"), { dismissId: `app-stopped:${id}@2026-12-01T10:00:00Z` }, stopped);
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(`app-stopped:${id}`));
     fireEvent.click(screen.getByTestId("dismiss-btn"));
     // ... and with it that the stopped client has no execution client
     await waitFor(() => expect(screen.getByTestId("ids").textContent).not.toMatch(/app-stopped|consensus-without-execution/));
-    expect(screen.getByTestId("allids").textContent).toContain(stoppedId);
+    expect(screen.getByTestId("allids").textContent).toContain(`app-stopped:${id}`);
     first.unmount();
 
-    const running = renderWith(okStore);
-    await waitFor(() => expect(screen.getByTestId("ready").textContent).toBe("true"));
-    running.unmount();
-
-    renderWith(okStore, {}, stopped);
-    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(stoppedId));
+    renderWith(stoppedAt("2026-12-09T03:00:00Z"), {}, stopped);
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(`app-stopped:${id}`));
   });
 
   it("undismissAll brings a hidden tip back at once, without refetching anything", async () => {
