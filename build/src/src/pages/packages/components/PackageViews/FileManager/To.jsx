@@ -48,7 +48,7 @@ function To({ id, copyFileTo }) {
       <h3 className="text-sm font-semibold text-fg">Upload to DApp</h3>
 
       {/* TO, choose source file */}
-      <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-border bg-bg-subtle px-3 py-2.5 text-sm text-fg-muted transition-colors hover:border-accent/60 hover:text-fg focus-within:shadow-focus">
+      <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-border-strong bg-bg-subtle px-3 py-2.5 text-sm text-fg-muted transition-colors hover:border-accent/60 hover:text-fg focus-within:shadow-focus">
         <span className="inline-flex h-7 items-center rounded-md bg-surface px-2.5 text-xs font-semibold text-fg">
           Choose file
         </span>

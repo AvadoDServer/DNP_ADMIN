@@ -68,7 +68,7 @@
 
   /* Borders */
   --border: 34 56 95;        /* #22385F */
-  --border-strong: 50 74 116;
+  --border-strong: 84 110 158; /* outlines of fields and secondary buttons, 3:1 on --surface */
 
   /* Foreground / text */
   --fg: 234 240 250;         /* #EAF0FA */
@@ -142,7 +142,7 @@
   --chrome: 246 248 251;       /* top bar — #F6F8FB */
 
   --border: 220 226 236;       /* #DCE2EC */
-  --border-strong: 203 213 228;
+  --border-strong: 134 148 174; /* outlines of fields and secondary buttons, 3:1 on --surface */
 
   --fg: 14 24 48;               /* #0E1830 */
   --fg-muted: 90 104 131;       /* #5A6883 */

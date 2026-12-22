@@ -15,7 +15,7 @@ const VARIANTS = {
   primary:
     "bg-accent text-accent-fg shadow-sm hover:bg-accent-hover hover:text-accent-fg active:bg-accent-active focus-visible:shadow-focus",
   secondary:
-    "bg-surface text-fg border border-border hover:bg-surface-hover hover:text-fg hover:border-border-strong focus-visible:shadow-focus",
+    "bg-surface text-fg border border-border-strong hover:bg-surface-hover hover:text-fg hover:border-fg-subtle focus-visible:shadow-focus",
   outline:
     "bg-transparent text-accent border border-accent/60 hover:bg-accent/10 hover:text-accent hover:border-accent focus-visible:shadow-focus",
   ghost:

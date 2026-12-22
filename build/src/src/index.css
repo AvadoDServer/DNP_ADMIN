@@ -12,6 +12,18 @@
    targeted overrides, not a full reset.)
    ===================================================================== */
 @layer base {
+  /* Tailwind's border utilities only set a width: preflight (off, see above)
+     is what gives every element a solid style. Without it border-b, border-t,
+     divide-y and dark:border draw nothing. Form controls keep the browser's
+     own border until a class says otherwise. */
+  :where(*:not(input):not(select):not(textarea)),
+  ::before,
+  ::after {
+    border-width: 0;
+    border-style: solid;
+    border-color: rgb(var(--border));
+  }
+
   html,
   body,
   #root {

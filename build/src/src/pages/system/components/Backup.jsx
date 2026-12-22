@@ -105,7 +105,7 @@ function SecretInput({ label, value, onChange, error, hint, autoComplete = "new-
           aria-describedby={describedBy}
           className={cn(
             "h-11 w-full rounded-control border bg-surface pl-3.5 pr-20 text-base text-fg transition-colors duration-150 focus:outline-none focus-visible:border-accent focus-visible:shadow-focus sm:text-sm",
-            error ? "border-danger" : "border-border"
+            error ? "border-danger" : "border-border-strong"
           )}
         />
         <button
@@ -145,7 +145,7 @@ function DiskPicker({ value, onChange, disks, loading, onLookAgain }) {
           key={d.id}
           className={cn(
             "mb-0 flex cursor-pointer items-center gap-3 rounded-control border px-3 py-2.5",
-            value === d.id ? "border-accent bg-accent/5" : "border-border"
+            value === d.id ? "border-accent bg-accent/5" : "border-border-strong"
           )}
         >
           <input type="radio" name="backup-disk" checked={value === d.id} onChange={() => onChange(d.id)} className="h-4 w-4" />
@@ -564,7 +564,7 @@ export function RestoreCard({ status, onClose, onStarted, installedNames }) {
               key={`${r.repo}/${r.id}`}
               className={cn(
                 "mb-0 flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5",
-                pick && pick.repo === r.repo && pick.run === r.id ? "border-accent bg-accent/5" : "border-border"
+                pick && pick.repo === r.repo && pick.run === r.id ? "border-accent bg-accent/5" : "border-border-strong"
               )}
             >
               <input

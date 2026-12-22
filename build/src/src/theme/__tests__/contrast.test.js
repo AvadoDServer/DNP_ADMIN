@@ -45,6 +45,12 @@ describe.each(Object.entries(THEMES))("%s theme contrast", (_, selector) => {
     ["fg-muted", "bg", 4.5],
     ["fg-subtle", "surface", 4.5],
     ["fg-subtle", "bg", 4.5],
+    // Home's side column has no card behind it
+    ["accent", "bg", 4.5],
+    ["warning-text", "bg", 4.5],
+    ["danger-text", "bg", 4.5],
+    // Outlines of fields and secondary buttons
+    ["border-strong", "surface", 3],
     ["accent-fg", "accent", 4.5],
     ["accent", "surface", 3],
     ["success", "surface", 3],

@@ -80,7 +80,7 @@ export const Input = forwardRef(function Input(
           className={cn(
             baseField,
             SIZES[inputSize] || SIZES.md,
-            invalid ? "border-danger" : "border-border"
+            invalid ? "border-danger" : "border-border-strong"
           )}
           {...props}
         />
@@ -127,7 +127,7 @@ export const Select = forwardRef(function Select(
               baseField,
               SIZES[inputSize] || SIZES.md,
               "cursor-pointer appearance-none pr-9",
-              invalid ? "border-danger" : "border-border"
+              invalid ? "border-danger" : "border-border-strong"
             )}
             {...props}
           >

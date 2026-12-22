@@ -150,8 +150,10 @@ const SystemHome = ({ rebootHost, runSignedCmd }) => {
       />
 
       <SectionHeader title="Security" />
-      <BoxPasswordCard />
-      <BackupCard />
+      <div className="flex flex-col gap-4">
+        <BoxPasswordCard />
+        <BackupCard />
+      </div>
 
       <SectionHeader title="Alerts" />
       <AlertsCard />

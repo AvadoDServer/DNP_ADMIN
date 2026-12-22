@@ -11,6 +11,10 @@ const ch = (name) => ({ opacityValue }) =>
 module.exports = {
   // Toggle dark utilities off the same attribute the ThemeProvider sets.
   darkMode: ['selector', '[data-theme="dark"]'],
+  // Bootstrap 4 marks its utilities `!important` and shares many names with
+  // Tailwind (p-5 is 3rem there and 1.25rem here, bg-success is its own green,
+  // border is #dee2e6), so without this Bootstrap's values win on every page.
+  important: true,
   content: [
     './index.html',
     './src/**/*.{js,jsx,ts,tsx}',
