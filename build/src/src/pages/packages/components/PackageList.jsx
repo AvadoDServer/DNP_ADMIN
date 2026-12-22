@@ -12,7 +12,7 @@ import { LoadingState, EmptyState } from "./PackagePresentation";
 import AppAvatar from "components/ui/AppAvatar";
 import StatusPill from "components/ui/StatusPill";
 import Switch from "components/Switch";
-import { openUrl } from "components/apps/AppCard";
+import { openUrl } from "components/apps/AppLink";
 // Health / status helpers
 import { useHealth } from "health/HealthProvider";
 import { appStatus, appDescription } from "components/appStatus";

@@ -32,7 +32,7 @@ const sortFindings = list =>
       String(a.title).localeCompare(String(b.title))
   );
 import { ALL_RULES } from "./rules";
-import { isDismissed, dismiss as persistDismiss, undismissAll as persistUndismissAll } from "./dismissals";
+import { dismissKey, isPutAway, dismiss as persistDismiss, undismiss as persistUndismiss, undismissAll as persistUndismissAll } from "./dismissals";
 
 const STORE_INTERVAL = 10 * 60 * 1000;
 const METRICS_INTERVAL = 60 * 1000;
@@ -553,7 +553,9 @@ export function HealthProvider({
       ? runChecksDetailed(snapshot, ALL_RULES)
       : { findings: [], passed: 0, total: 0 };
     const allFindings = ready ? sortFindings(mergeCareFindings(ownFindings, careFindings)) : ownFindings;
-    const findings = ready ? allFindings.filter(f => !(f.dismissable && isDismissed(f.id))) : [];
+    // Home's list: without what the owner put away, and with the key to put
+    // away the rest (null: may not be put away)
+    const findings = ready ? allFindings.filter(f => !isPutAway(f, snapshot)).map(f => ({ ...f, dismissKey: dismissKey(f, snapshot) })) : [];
     return {
       ready,
       // Installed packages and per-client chain status, for consumers that
@@ -590,8 +592,13 @@ export function HealthProvider({
       // it on each visit (skipped within 30 s of the last scan or before the
       // first one); the Recover data card with { force: true } when done.
       refreshLostData,
+      // `id`: a finding's dismissKey
       dismiss: id => {
         persistDismiss(id);
+        setDismissVersion(v => v + 1);
+      },
+      undismiss: id => {
+        persistUndismiss(id);
         setDismissVersion(v => v + 1);
       },
       // Brings every hidden tip back. Bumps dismissVersion like dismiss does:

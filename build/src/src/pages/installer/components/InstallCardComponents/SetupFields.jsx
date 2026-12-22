@@ -4,7 +4,7 @@ import ReactMarkdown from "react-markdown";
 import { switchValue, isSwitchOn } from "pages/installer/parsers/setupFields";
 
 const inputClass =
-  "h-11 w-full rounded-control border border-border bg-surface px-3.5 text-sm text-fg placeholder:text-fg-subtle transition-colors duration-150 focus:outline-none focus-visible:border-accent focus-visible:shadow-focus";
+  "h-11 w-full rounded-control border border-border-strong bg-surface px-3.5 text-sm text-fg placeholder:text-fg-subtle transition-colors duration-150 focus:outline-none focus-visible:border-accent focus-visible:shadow-focus";
 
 // One line of help: text, bold/italic, code and links only. Only http(s)
 // links become links, opening in a new tab; raw HTML is never rendered
@@ -73,7 +73,7 @@ export function SetupField({ field, value, onChange, placeholder, note, showOpti
           aria-describedby={describedBy}
           onClick={() => onChange(field.env, switchValue(field, !on))}
           className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 focus:outline-none focus-visible:shadow-focus ${
-            on ? "border-accent bg-accent" : "border-border bg-bg-subtle"
+            on ? "border-accent bg-accent" : "border-border-strong bg-bg-subtle"
           }`}
         >
           <span

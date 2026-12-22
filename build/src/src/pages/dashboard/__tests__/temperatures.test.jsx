@@ -1,4 +1,5 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { pickTemperatures, useTemperatures, formatCelsius, HOT_HINT, POLL_MS } from "pages/dashboard/temperatures";
 import ResourcesStrip from "pages/dashboard/components/ResourcesStrip";
 import { canGetTemperatures, TEMPERATURES_SINCE } from "health/clients";
@@ -97,8 +98,10 @@ describe("pickTemperatures", () => {
 });
 
 describe("ResourcesStrip temperatures", () => {
+  const renderStrip = ui => render(ui, { wrapper: MemoryRouter });
+
   it('shows each temperature in plain words ("Processor 69 °C")', () => {
-    render(<ResourcesStrip stats={{ cpu: "6%", memory: "12%", disk: "2%" }} temperatures={pickTemperatures(kris(68.5, 47.9, 41.9))} />);
+    renderStrip(<ResourcesStrip stats={{ cpu: "6%", memory: "12%", disk: "2%" }} temperatures={pickTemperatures(kris(68.5, 47.9, 41.9))} />);
     const group = screen.getByRole("group", { name: "Temperature" });
     expect(group).toHaveTextContent("Processor");
     expect(group).toHaveTextContent("69 °C");
@@ -110,16 +113,16 @@ describe("ResourcesStrip temperatures", () => {
   });
 
   it("running hot: warning colour and the plain hint", () => {
-    const { container } = render(<ResourcesStrip stats={{ cpu: "6%", memory: "12%", disk: "2%" }} temperatures={pickTemperatures(kris(90.1, 47.9, 41.9))} />);
+    const { container } = renderStrip(<ResourcesStrip stats={{ cpu: "6%", memory: "12%", disk: "2%" }} temperatures={pickTemperatures(kris(90.1, 47.9, 41.9))} />);
     expect(screen.getByText(HOT_HINT)).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Temperature" }).querySelector(".bg-warning")).toBeInTheDocument();
-    expect(container.querySelectorAll(".bg-warning")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Temperature" }).querySelectorAll("span.text-warning-text")).toHaveLength(1);
+    expect(container.querySelector(".bg-warning")).toBeNull();
   });
 
   it("no temperatures (older DAPPMANAGER, or no sensors): nothing is shown", () => {
-    render(<ResourcesStrip stats={{ cpu: "6%" }} temperatures={[]} />);
+    renderStrip(<ResourcesStrip stats={{ cpu: "6%" }} temperatures={[]} />);
     expect(screen.queryByRole("group", { name: "Temperature" })).not.toBeInTheDocument();
-    render(<ResourcesStrip stats={{ cpu: "6%" }} />);
+    renderStrip(<ResourcesStrip stats={{ cpu: "6%" }} />);
     expect(screen.queryByText("Temperature")).not.toBeInTheDocument();
   });
 

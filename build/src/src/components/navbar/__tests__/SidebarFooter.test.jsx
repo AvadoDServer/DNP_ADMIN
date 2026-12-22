@@ -45,7 +45,7 @@ describe("SidebarFooter", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dark" }));
     expect(setPreference).toHaveBeenCalledWith("dark");
 
-    fireEvent.click(screen.getByRole("button", { name: "Match computer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
     expect(setPreference).toHaveBeenCalledWith("system");
 
     fireEvent.click(screen.getByRole("button", { name: "Light" }));

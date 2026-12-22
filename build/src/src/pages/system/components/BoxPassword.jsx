@@ -61,7 +61,7 @@ function PasswordField({ label, hint, error, value, onChange, autoComplete, name
           aria-describedby={describedBy}
           className={cn(
             "h-11 w-full rounded-control border bg-surface pl-3.5 pr-20 text-base text-fg transition-colors duration-150 placeholder:text-fg-subtle focus:outline-none focus-visible:border-accent focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-55 sm:text-sm",
-            error ? "border-danger" : "border-border"
+            error ? "border-danger" : "border-border-strong"
           )}
         />
         <button
@@ -238,7 +238,7 @@ export function DefaultPasswordNotice({ checkImpl }) {
     <Card
       as="section"
       aria-labelledby="password-notice-title"
-      padding="md"
+      padding="lg"
       className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="min-w-0">
@@ -250,12 +250,12 @@ export function DefaultPasswordNotice({ checkImpl }) {
         </p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <Button size="sm" onClick={() => history.push(PAGE_PATH)}>
+        <Button size="sm" variant="secondary" onClick={() => history.push(PAGE_PATH)}>
           Change password
         </Button>
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           onClick={() => {
             dismissNotice();
             setDismissed(true);

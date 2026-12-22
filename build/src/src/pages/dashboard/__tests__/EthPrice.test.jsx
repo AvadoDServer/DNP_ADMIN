@@ -37,7 +37,7 @@ describe("EthPrice", () => {
     mockFetch(async () => ({ ok: true, json: async () => PRICE }));
     render(<EthPrice />);
     expect(await screen.findByText(formatPrice(2431.5, "usd"))).toBeInTheDocument();
-    expect(screen.getByText("▲ 1.2% today")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Ether price" })).toHaveTextContent("+1.2% today");
     expect(global.fetch).toHaveBeenCalledWith(PRICE_URL);
   });
 
@@ -46,7 +46,7 @@ describe("EthPrice", () => {
     render(<EthPrice />);
     fireEvent.click(await screen.findByRole("button", { name: "EUR" }));
     expect(screen.getByText(formatPrice(2210.2, "eur"))).toBeInTheDocument();
-    expect(screen.getByText("▼ 0.6% today")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Ether price" })).toHaveTextContent("−0.6% today");
     expect(localStorage.getItem("avado.ethPriceCurrency")).toBe("eur");
   });
 

@@ -252,7 +252,7 @@ function InstallerHome({
                 plain name search (spec §5: DappStore hides the custom IPFS
                 hash install affordance in simple mode). */}
             <form
-                className="mb-2"
+                className="mb-6"
                 onSubmit={(e) => {
                     e.preventDefault();
                     runQuery();

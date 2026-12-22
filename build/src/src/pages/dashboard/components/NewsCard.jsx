@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import Card from "components/ui/Card";
 import Button from "components/ui/Button";
 import { loadNews } from "../newsApi";
 import { NEWSLETTER_URL, isNewsVisible, readDismissedNews, dismissNews } from "../news";
@@ -39,25 +38,21 @@ export default function NewsCard({ stats, loadImpl = loadNews }) {
   };
 
   return (
-    <Card as="section" aria-labelledby="news-label" padding="md" className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <p id="news-label" className="mb-1 text-xs font-semibold tracking-wide text-fg-subtle">News from AVADO</p>
-        <h2 className="mb-1 break-words font-display text-lg font-semibold text-fg">{item.title}</h2>
-        <p className="mb-0 whitespace-pre-line break-words text-sm text-fg">{item.body}</p>
-        {item.link && (
-          <a href={item.link.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-accent hover:underline">
-            {item.link.label}
-          </a>
-        )}
-        <p className="mb-0 mt-2 text-xs text-fg-muted">
-          <a href={NEWSLETTER_URL} target="_blank" rel="noopener noreferrer" className="hover:text-fg hover:underline">
-            Get important AVADO news by email
-          </a>
-        </p>
-      </div>
-      <Button size="sm" variant="secondary" className="shrink-0 self-start" onClick={onDismiss}>
+    <section aria-labelledby="news-label" className="flex flex-col gap-2 border-t border-border pt-5 text-sm">
+      <p id="news-label" className="mb-0 text-[0.8125rem] text-fg-muted">News from AVADO</p>
+      <h2 className="mb-0 break-words text-base font-semibold leading-snug text-fg">{item.title}</h2>
+      <p className="mb-0 whitespace-pre-line break-words text-fg-muted">{item.body}</p>
+      {item.link && (
+        <a href={item.link.url} target="_blank" rel="noopener noreferrer" className="self-start font-semibold text-accent hover:underline">
+          {item.link.label}
+        </a>
+      )}
+      <Button size="sm" variant="secondary" className="mt-2 self-start" onClick={onDismiss}>
         Got it
       </Button>
-    </Card>
+      <a href={NEWSLETTER_URL} target="_blank" rel="noopener noreferrer" className="mt-1 self-start text-[0.8125rem] text-fg-muted hover:text-fg hover:underline">
+        Get important AVADO news by email
+      </a>
+    </section>
   );
 }

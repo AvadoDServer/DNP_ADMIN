@@ -211,3 +211,48 @@ export const mockPackages = [
     state: "exited",
   }),
 ];
+
+/* Whole boxes for ?mock=staker, syncing, stopped and new (mockState.js) */
+
+const NETHERMIND = "avado-dnp-nethermind.public.dappnode.eth";
+const app = (name, title, { state = "running", ui } = {}) => ({
+  ...pkg({ name, version: "1.0.0", title, description: title, links: ui ? { OnboardingWizard: ui } : {}, state }),
+  running: state === "running",
+});
+
+const stakerApps = [
+  app(NETHERMIND, "Nethermind Execution Client"),
+  app("nimbus.avado.dnp.dappnode.eth", "Nimbus", { ui: "http://nimbus.my.ava.do" }),
+  app("mevboost.avado.dnp.dappnode.eth", "ETH Staking MEV-Boost"),
+  app("grafana.avado.dappnode.eth", "Grafana server"),
+  app("prometheus.avado.dappnode.eth", "Prometheus"),
+  app("node-exporter.avado.dappnode.eth", "Node Exporter"),
+  app("remoteconnect.avado.dnp.dappnode.eth", "Remote Access"),
+  app("vaultwarden.avado.dnp.dappnode.eth", "Vaultwarden (passwords)", { ui: "http://vaultwarden.my.ava.do" }),
+  app("care.avado.dnp.dappnode.eth", "AVADO Care"),
+];
+
+// The owner's test box on 2026-12-22
+const stoppedApps = [
+  ["qtum.avado.dnp.dappnode.eth", "Qtum node"],
+  ["avalanchego.avado.dnp.dappnode.eth", "Avalanche node"],
+  ["tailscale.avado.dnp.dappnode.eth", "Tailscale", { state: "running" }],
+  ["teku-gnosis.avado.dnp.dappnode.eth", "Teku-Gnosis"],
+  ["eth2validator.avado.dnp.dappnode.eth", "Prysm ETH2.0 validator Mainnet"],
+  ["prysm-beacon-chain-mainnet.avado.dnp.dappnode.eth", "ETH2.0 Prysm beacon chain: Mainnet"],
+  ["nimbus.avado.dnp.dappnode.eth", "Nimbus"],
+  ["rocketpool.avado.dnp.dappnode.eth", "Rocket Pool"],
+  ["teku.avado.dnp.dappnode.eth", "Teku"],
+  ["care.avado.dnp.dappnode.eth", "AVADO Care"],
+  ["node-exporter.avado.dappnode.eth", "Node Exporter"],
+  ["prometheus.avado.dappnode.eth", "Prometheus"],
+  ["grafana.avado.dappnode.eth", "Grafana server"],
+].map(([name, title, options]) => app(name, title, { state: "exited", ...options }));
+
+/** The box of a scenario, or null for the usual mock box. */
+export function scenarioPackages(scenario, core) {
+  if (scenario === "staker" || scenario === "syncing") return [...core, ...stakerApps];
+  if (scenario === "stopped") return [...core, ...stoppedApps];
+  if (scenario === "new") return core;
+  return null;
+}
