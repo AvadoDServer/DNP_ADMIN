@@ -5,6 +5,7 @@ import copyText from "utils/copyText";
 import { toast } from "react-toastify";
 import Card from "components/ui/Card";
 import Button from "components/ui/Button";
+import { verdictOf } from "health/engine";
 import { useHealth } from "health/HealthProvider";
 import { buildReport, mailtoReport } from "health/report";
 import { getDnpInstalled } from "services/dnpInstalled/selectors";
@@ -54,7 +55,9 @@ export default function ReportPanel({
   timeoutMs = DIAGNOSTICS_TIMEOUT_MS,
   beforeStopTimeoutMs = BEFORE_STOP_TIMEOUT_MS,
 }) {
-  const { allFindings, verdict, ready } = useHealth();
+  const { allFindings, ready } = useHealth();
+  // Not Home's verdict: that one leaves out what the owner put away there
+  const verdict = verdictOf(allFindings);
   const packages = useSelector(getDnpInstalled) || [];
   const stats = useSelector(getDappnodeStats) || {};
   const params = useSelector(getDappnodeParams) || {};

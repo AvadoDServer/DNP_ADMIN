@@ -13,7 +13,7 @@ import { mountPoint as userActionLogsMountPoint } from "services/userActionLogs/
 // MEV-Boost: its manifest defaults are the recommended live relays and no minimum (package 0.0.19).
 import relayList from "pages/packages/apps/mevboost/relays.bundled.json";
 // The newer AVADO apps, for checking their package pages (see mockPackages.js).
-import { mockPackages } from "./mockPackages";
+import { mockPackages, scenarioPackages } from "./mockPackages";
 
 const relayUrl = id => relayList.relays.find(r => r.id === id).url;
 const mevBoostDefaultRelays = relayList.relays
@@ -23,13 +23,13 @@ const mevBoostDefaultRelays = relayList.relays
 
 // Lost data: Rocket Pool came up after an update with empty storage while its
 // wallet is still in an old volume (DAPPMANAGER 10.0.51 listLostData /
-// findLostData). Served by pages/packages/lostDataApi.js in mock mode: Home
+// findLostData). Served (as mockLostData) by pages/packages/lostDataApi.js in mock mode: Home
 // shows "Rocket Pool has data in an unused storage volume", and the Rocket
 // Pool app page shows the "Recover data" card with one volume to recover and
 // one recovered earlier. Recovering succeeds after 2 s with 2 files kept and
 // the wallet warning; the volume then moves to `recovered` (until reload).
 // Needs the DAPPMANAGER 10.0.51 core package below.
-export const mockLostData = [
+const lostData = [
   {
     package: "rocketpool.avado.dnp.dappnode.eth",
     title: "Rocket Pool",
@@ -65,13 +65,23 @@ export const mockLostData = [
 // diagnostics of ticket-0928, see pages/troubleshoot/diagnosticsApi.js),
 // "old-base" (the same call, a box on Debian 11),
 // "hot" (a box running hot, see mockTemperatures), "clock-off" (a box whose
-// clock was 52 minutes fast when it started, see mockClock).
+// clock was 52 minutes fast when it started, see mockClock),
+// "staker" (a healthy staking box), "syncing" (that box still catching up),
+// "stopped" (many apps, almost all stopped) and "new" (nothing installed yet):
+// see scenarioPackages in mockPackages.js.
 export function mockScenario() {
   if (typeof window === "undefined" || !window.location) return null;
   const { search = "", hash = "" } = window.location;
   const fromHash = hash.includes("?") ? hash.slice(hash.indexOf("?")) : "";
   return new URLSearchParams(search).get("mock") || new URLSearchParams(fromHash).get("mock") || null;
 }
+
+// Only a box that has the app has its lost data
+export const mockLostData = (scenarioPackages(mockScenario(), []) || [{ name: lostData[0].package }]).some(
+  p => p.name === lostData[0].package
+)
+  ? lostData
+  : [];
 
 // Temperatures (DAPPMANAGER 10.0.62 getTemperatures), served by
 // pages/dashboard/temperatures.js in mock mode: an AMD box with two NVMe
@@ -132,6 +142,11 @@ export function mockIpfsHealth(scenario) {
   };
 }
 
+const coreMock = [
+  { name: "dappmanager.dnp.dappnode.eth", isCore: true, isDnp: true, version: "10.0.72", state: "running", running: true },
+  { name: "ipfs.dnp.dappnode.eth", isCore: true, version: "10.0.8", state: "running", running: true },
+];
+
 export const mockState = {
   /* chainData */
   [chainDataMountPoint]: [],
@@ -143,7 +158,7 @@ export const mockState = {
   },
 
   /* coreUpdate */
-  [coreUpdateMountPoint]: {
+  [coreUpdateMountPoint]: scenarioPackages(mockScenario(), coreMock) ? {} : {
     coreDeps: {
       "admin.dnp.dappnode.eth": { version: "0.2.1" },
       "vpn.dnp.dappnode.eth": { version: "0.2.1" },
@@ -197,7 +212,7 @@ export const mockState = {
   },
 
   /* dnpInstalled */
-  [dnpInstalledMountPoint]: [
+  [dnpInstalledMountPoint]: scenarioPackages(mockScenario(), coreMock) || [
     {
       name: "admin.dnp.dappnode.eth",
       isCore: true,

@@ -452,6 +452,25 @@ describe("HealthProvider dismissals", () => {
     expect(screen.getByTestId("ids").textContent).not.toContain("remote-access-missing");
   });
 
+  it("an app stopped on purpose leaves Home only, and is reported again after it has run", async () => {
+    const stoppedId = "app-stopped:nimbus.avado.dnp.dappnode.eth";
+    const stopped = { packages: [{ ...state.packages[0], state: "exited", running: false }] };
+    const first = renderWith(okStore, { dismissId: stoppedId }, stopped);
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(stoppedId));
+    fireEvent.click(screen.getByTestId("dismiss-btn"));
+    // ... and with it that the stopped client has no execution client
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).not.toMatch(/app-stopped|consensus-without-execution/));
+    expect(screen.getByTestId("allids").textContent).toContain(stoppedId);
+    first.unmount();
+
+    const running = renderWith(okStore);
+    await waitFor(() => expect(screen.getByTestId("ready").textContent).toBe("true"));
+    running.unmount();
+
+    renderWith(okStore, {}, stopped);
+    await waitFor(() => expect(screen.getByTestId("ids").textContent).toContain(stoppedId));
+  });
+
   it("undismissAll brings a hidden tip back at once, without refetching anything", async () => {
     const fetchStoreImpl = vi.fn(async () => ({ packages: [] }));
     renderWith({ ...okStore, fetchStoreImpl }, { dismissId: "remote-access-missing", withUndismissAll: true });

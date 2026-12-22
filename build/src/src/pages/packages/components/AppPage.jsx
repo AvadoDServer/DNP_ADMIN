@@ -12,7 +12,7 @@ import { appStatus, appDescription } from "components/appStatus";
 import { appTitle } from "health/rules/apps";
 import { getClient, canResetBeaconData, ROLES } from "health/clients";
 import { chartUrl } from "health/grafanaLinks";
-import { openUrl } from "components/apps/AppCard";
+import { openUrl } from "components/apps/AppLink";
 import AppAvatar from "components/ui/AppAvatar";
 import StatusPill from "components/ui/StatusPill";
 import Tabs from "components/ui/Tabs";

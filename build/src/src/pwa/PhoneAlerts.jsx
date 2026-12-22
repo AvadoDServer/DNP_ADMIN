@@ -245,7 +245,7 @@ export function HomeScreenHint({ env }) {
     <Card
       as="section"
       aria-labelledby="home-screen-hint-title"
-      padding="md"
+      padding="lg"
       className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="min-w-0">
@@ -256,13 +256,13 @@ export function HomeScreenHint({ env }) {
       </div>
       <div className="flex shrink-0 gap-2">
         {hint.label && (
-          <Button size="sm" onClick={act}>
+          <Button size="sm" variant="secondary" onClick={act}>
             {hint.label}
           </Button>
         )}
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           onClick={() => {
             dismissHint();
             setDismissed(true);

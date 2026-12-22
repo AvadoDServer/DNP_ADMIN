@@ -38,7 +38,7 @@ describe("AppCard", () => {
     expect(heading.textContent).toBe(LONG_TITLE);
   });
 
-  it("is a single link wrapping the whole bay, and carries the focus-ring class", () => {
+  it("is a single link wrapping the whole row, and carries the focus-ring class", () => {
     renderCard(nimbus());
 
     const link = screen.getByRole("link", { name: new RegExp(LONG_TITLE) });
@@ -46,27 +46,31 @@ describe("AppCard", () => {
     expect(link).toHaveClass("focus-visible:shadow-focus");
   });
 
-  it("draws a red inset ring when the app has a critical finding", () => {
-    const pkg = nimbus();
-    useHealthMock.mockReturnValue({
-      findings: [{ appId: pkg.name, severity: "critical", id: "x" }],
-      updates: {},
-    });
-    renderCard(pkg);
-
-    const link = screen.getByRole("link", { name: new RegExp(LONG_TITLE) });
-    expect(link.className).toMatch(/ring-danger/);
+  it("opens the app's own pages in a new tab when it has them, and says so", () => {
+    const url = "http://nimbus.my.ava.do";
+    renderCard(nimbus({ manifest: { title: "Nimbus", ui: { OnboardingWizard: { external: true, url } } } }));
+    const link = screen.getByRole("link", { name: /Nimbus.*Opens in a new tab/ });
+    expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("has no critical-finding ring when there is no matching critical finding", () => {
+  it("a running app with a serious problem says so; a lesser one does not", () => {
     const pkg = nimbus();
-    useHealthMock.mockReturnValue({
-      findings: [{ appId: pkg.name, severity: "warning", id: "x" }],
-      updates: {},
-    });
+    const withFinding = severity => useHealthMock.mockReturnValue({ findings: [{ appId: pkg.name, severity, id: "x" }], updates: {} });
+    withFinding("critical");
+    const { unmount } = renderCard(pkg);
+    expect(screen.getByText("Needs attention")).toHaveClass("text-danger-text");
+    unmount();
+    withFinding("warning");
     renderCard(pkg);
+    expect(screen.getByText("Running")).toBeInTheDocument();
+  });
 
-    const link = screen.getByRole("link", { name: new RegExp(LONG_TITLE) });
-    expect(link.className).not.toMatch(/ring-danger/);
+  it("a stopped app is called stopped, also with a critical finding", () => {
+    const pkg = nimbus({ state: "exited", running: false });
+    useHealthMock.mockReturnValue({ findings: [{ appId: pkg.name, severity: "critical", id: "x" }], updates: {} });
+    renderCard(pkg);
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
   });
 });

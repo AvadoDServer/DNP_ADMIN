@@ -32,7 +32,7 @@ const sortFindings = list =>
       String(a.title).localeCompare(String(b.title))
   );
 import { ALL_RULES } from "./rules";
-import { isDismissed, dismiss as persistDismiss, undismissAll as persistUndismissAll } from "./dismissals";
+import { forgetStoppedApps, isPutAway, dismiss as persistDismiss, undismissAll as persistUndismissAll } from "./dismissals";
 
 const STORE_INTERVAL = 10 * 60 * 1000;
 const METRICS_INTERVAL = 60 * 1000;
@@ -515,6 +515,12 @@ export function HealthProvider({
     return ages;
   }, [updates]);
 
+  // "I stopped it on purpose" holds until the app runs again
+  const runningKey = packages.filter(p => p && p.running).map(p => p.name).join("|");
+  useEffect(() => {
+    if (forgetStoppedApps(runningKey.split("|"))) setDismissVersion(v => v + 1);
+  }, [runningKey]);
+
   const value = useMemo(() => {
     const snapshot = {
       packages,
@@ -553,7 +559,7 @@ export function HealthProvider({
       ? runChecksDetailed(snapshot, ALL_RULES)
       : { findings: [], passed: 0, total: 0 };
     const allFindings = ready ? sortFindings(mergeCareFindings(ownFindings, careFindings)) : ownFindings;
-    const findings = ready ? allFindings.filter(f => !(f.dismissable && isDismissed(f.id))) : [];
+    const findings = ready ? allFindings.filter(f => !isPutAway(f, packages)) : [];
     return {
       ready,
       // Installed packages and per-client chain status, for consumers that

@@ -1,6 +1,9 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import ResourcesStrip from "pages/dashboard/components/ResourcesStrip";
+import { render as renderBare, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import ResourcesStrip, { freeSpace } from "pages/dashboard/components/ResourcesStrip";
+
+const render = ui => renderBare(ui, { wrapper: MemoryRouter });
 
 describe("ResourcesStrip (box readings / gauges)", () => {
   it("shows processor, memory and disk percentages", () => {
@@ -40,5 +43,19 @@ describe("ResourcesStrip (box readings / gauges)", () => {
   it("disk uses its own (80/90) thresholds", () => {
     const { container } = render(<ResourcesStrip stats={{ disk: "91%" }} />);
     expect(container.querySelector(".bg-danger")).toBeInTheDocument();
+  });
+
+  it("free disk space links to what uses it, also when the sizes are not known", () => {
+    const { unmount } = render(<ResourcesStrip stats={{ disk: "57%", diskTotal: "1.50 TB", diskUsed: "0.86 TB" }} />);
+    expect(screen.getByRole("link", { name: "0.64 TB free of 1.50 TB" })).toHaveAttribute("href", "/system/storage");
+    unmount();
+    render(<ResourcesStrip stats={{ disk: "57%" }} />);
+    expect(screen.getByRole("link", { name: "See what uses it" })).toHaveAttribute("href", "/system/storage");
+  });
+
+  it("freeSpace never guesses", () => {
+    expect(freeSpace({ diskTotal: "2 TB", diskUsed: "2.10 TB" })).toBe("0.00 TB free of 2 TB");
+    for (const stats of [undefined, {}, { diskTotal: "1.50 TB" }, { diskTotal: "NaN TB", diskUsed: "1 TB" }, { diskTotal: "0.00 TB", diskUsed: "0.00 TB" }, { diskTotal: "900 GB", diskUsed: "1 TB" }])
+      expect(freeSpace(stats)).toBeNull();
   });
 });

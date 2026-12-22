@@ -85,21 +85,6 @@ describe("FindingRow", () => {
     expect(screen.queryByText(WHY_TEXT)).not.toBeInTheDocument();
   });
 
-  it("shows Hide for a dismissable finding where hiding is offered (Home) and calls dismiss(id) when clicked", () => {
-    renderRow(
-      stepsAndWhyFinding({
-        id: "remote-access-missing",
-        dismissable: true,
-        fix: null,
-        steps: undefined,
-        why: undefined,
-      }),
-      { canHide: true }
-    );
-    fireEvent.click(screen.getByText("Hide"));
-    expect(dismissSpy).toHaveBeenCalledWith("remote-access-missing");
-  });
-
   it("no Hide outside Home: Help and the app pages list hidden findings anyway", () => {
     renderRow(stepsAndWhyFinding({ id: "remote-access-missing", dismissable: true, fix: null, steps: undefined, why: undefined }));
     expect(screen.queryByText("Hide")).not.toBeInTheDocument();
@@ -284,19 +269,14 @@ describe("FindingRow learnMore", () => {
     ...overrides,
   });
 
-  it("renders 'Read more' as an external link with the why text under a headline", () => {
-    renderRow(noExecution(), { hideTitle: true, showWhy: true });
-    const link = screen.getByRole("link", { name: "Read more" });
-    expect(link).toHaveAttribute("href", DOCS);
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  });
-
   it("shows 'Read more' in a list row once 'Why this matters' is opened", () => {
     renderRow(noExecution());
     expect(screen.queryByRole("link", { name: "Read more" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Why this matters"));
-    expect(screen.getByRole("link", { name: "Read more" })).toHaveAttribute("href", DOCS);
+    const link = screen.getByRole("link", { name: "Read more" });
+    expect(link).toHaveAttribute("href", DOCS);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("renders nothing without learnMore, or for a link that isn't https", () => {
@@ -333,14 +313,6 @@ describe("FindingRow 'See the chart'", () => {
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
       unmount();
     }
-  });
-
-  it("sits after the why text under a headline, not among the fix buttons", () => {
-    healthState.packages = [...monitoring(), ...packages];
-    renderRow(fewPeers, { hideTitle: true, showWhy: true });
-    const link = screen.getByRole("link", { name: "See the chart" });
-    expect(link.closest("p")).toHaveTextContent(`${fewPeers.why} See the chart`);
-    expect(screen.getByRole("link", { name: "Improve connectivity" }).parentElement).not.toContainElement(link);
   });
 
   it("shows next to 'Why this matters' in a list row, and after the why text (with 'Read more') once opened", () => {

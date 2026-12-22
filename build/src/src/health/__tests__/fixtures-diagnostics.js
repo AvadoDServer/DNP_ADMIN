@@ -437,3 +437,13 @@ export const healthy = {
   verdict: { level: "ok", label: "All good" },
   versions: { admin: "10.0.67", dappmanager: "10.0.53" },
 };
+
+// The healthy box three days after a reinstall: both clients still catching up
+export const syncingDiagnostics = {
+  ...healthyDiagnostics,
+  clients: healthyDiagnostics.clients.map(c =>
+    c.role === "execution"
+      ? { ...c, api: { ...c.api, syncing: { currentBlock: 19800000, highestBlock: 23571234, startingBlock: 0, synced: false }, peers: 31 } }
+      : { ...c, api: { ...c.api, syncing: { isSyncing: true, headSlot: 12790000, syncDistance: 20411, isOptimistic: true, elOffline: false }, peers: 42 } }
+  ),
+};

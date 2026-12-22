@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { parsePercent } from "health/rules/storage";
 import { cn } from "components/ui/cn";
 import { formatCelsius, HOT_HINT } from "../temperatures";
@@ -18,8 +19,6 @@ const BAR_TONE = {
   crit: "bg-danger",
 };
 
-const ROW = "grid grid-cols-[80px_minmax(0,1fr)_48px] items-center gap-3 text-sm";
-
 function toneFor(kind, pct) {
   if (pct === null) return "ok";
   const { warn, crit } = RANGES[kind];
@@ -28,50 +27,65 @@ function toneFor(kind, pct) {
   return "ok";
 }
 
-/** Label, thin bar (0-100), value. */
-function Bar({ label, width, tone, value }) {
+const TEXT_TONE = { ok: "text-fg", warn: "text-warning-text", crit: "text-danger-text" };
+
+/** Label and percentage over a thin bar, with a line below when there is more to say. */
+function Gauge({ kind, label, pct, children }) {
+  const tone = toneFor(kind, pct);
   return (
-    <div className={ROW}>
-      <span className="text-fg-muted">{label}</span>
-      <span className="block h-1.5 rounded-full bg-border">
-        <span className={cn("block h-1.5 rounded-full", BAR_TONE[tone])} style={{ width: `${Math.min(Math.max(width, 0), 100)}%` }} />
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-fg-muted">{label}</span>
+        {/* Missing values show "—", never 0: a 0% reading and "not reported" must never look the same. */}
+        <span className={cn("font-medium tabular-nums", TEXT_TONE[tone])}>{pct === null ? "—" : `${Math.round(pct)}%`}</span>
+      </div>
+      <span className="block h-1.5 overflow-hidden rounded-full bg-border">
+        <span className={cn("block h-1.5 rounded-full", BAR_TONE[tone])} style={{ width: `${Math.min(Math.max(pct ?? 0, 0), 100)}%` }} />
       </span>
-      <span className="text-right tabular-nums text-fg">{value}</span>
+      {children}
     </div>
   );
 }
 
-/** One gauge row: label, thin bar, percentage — matches the mockups' box readings under the device drawing. */
-function Gauge({ kind, label, pct }) {
-  // Missing values show "—", never 0 — a 0% reading and "not reported" must never look the same.
-  return <Bar label={label} width={pct ?? 0} tone={toneFor(kind, pct)} value={pct === null ? "—" : `${Math.round(pct)}%`} />;
+/** "0.64 TB free of 1.50 TB" from getStats' "0.86 TB" / "1.50 TB"; null when either is missing. */
+export function freeSpace({ diskTotal, diskUsed } = {}) {
+  const read = v => String(v || "").match(/^(\d+(?:\.\d+)?) ?TB$/);
+  const [total, used] = [read(diskTotal), read(diskUsed)];
+  if (!total || !used || !(Number(total[1]) > 0)) return null;
+  return `${Math.max(0, total[1] - used[1]).toFixed(2)} TB free of ${total[1]} TB`;
 }
 
 /**
- * Temperatures (pickTemperatures rows), on a 0-100 °C bar. Nothing at all
- * when there are none (an older DAPPMANAGER, or a box without sensors).
+ * Temperatures (pickTemperatures rows). Nothing at all when there are none
+ * (an older DAPPMANAGER, or a box without sensors).
  */
 function Temperatures({ rows }) {
   if (!rows || !rows.length) return null;
   const hot = rows.some(r => r.tone !== "ok");
   return (
-    <div role="group" aria-label="Temperature" className="flex flex-col gap-3 border-t border-border pt-3">
-      <span className="text-xs font-semibold text-fg-muted">Temperature</span>
+    <div role="group" aria-label="Temperature" className="flex flex-col gap-1.5 border-t border-border pt-4 text-sm">
+      <span className="font-semibold text-fg">Temperature</span>
       {rows.map(r => (
-        <Bar key={r.id} label={r.label} width={r.celsius} tone={r.tone} value={formatCelsius(r.celsius)} />
+        <div key={r.id} className="flex items-baseline justify-between gap-3">
+          <span className="text-fg-muted">{r.label}</span>
+          <span className={cn("font-medium tabular-nums", TEXT_TONE[r.tone])}>{formatCelsius(r.celsius)}</span>
+        </div>
       ))}
-      {hot && <p className="text-xs text-warning-text">{HOT_HINT}</p>}
+      {hot && <p className="mb-0 mt-1 text-[0.8125rem] text-warning-text">{HOT_HINT}</p>}
     </div>
   );
 }
 
-/** Box readings (Home hero, next to the health verdict): processor, memory, disk space, and temperatures when known. */
+/** The box itself: processor, memory, disk space, and temperatures when known. */
 export default function ResourcesStrip({ stats = {}, temperatures = null }) {
+  const free = freeSpace(stats);
   return (
-    <section aria-label="Box readings" className="flex w-full flex-col gap-3">
+    <section aria-label="Box readings" className="flex min-w-0 flex-col gap-4">
       <Gauge kind="processor" label="Processor" pct={parsePercent(stats.cpu)} />
       <Gauge kind="memory" label="Memory" pct={parsePercent(stats.memory)} />
-      <Gauge kind="disk" label="Disk" pct={parsePercent(stats.disk)} />
+      <Gauge kind="disk" label="Disk" pct={parsePercent(stats.disk)}>
+        <Link to="/system/storage" className="self-start text-[0.8125rem] text-fg-muted hover:text-fg hover:underline">{free || "See what uses it"}</Link>
+      </Gauge>
       <Temperatures rows={temperatures} />
     </section>
   );

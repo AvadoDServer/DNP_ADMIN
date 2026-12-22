@@ -9,7 +9,7 @@ import "./sidebar.css";
 const THEME_OPTIONS = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-  { value: "system", label: "Match computer" }
+  { value: "system", label: "Auto", title: "Match this device" }
 ];
 
 const MODE_OPTIONS = [
@@ -19,7 +19,7 @@ const MODE_OPTIONS = [
 
 /**
  * A small accessible single-select control used for both the
- * Light/Dark/Match-computer and Simple/Advanced switches — a labelled
+ * Light/Dark/Auto and Simple/Advanced switches — a labelled
  * group (`role="group"`) of plain toggle buttons (`aria-pressed`), as in
  * the mockups. Deliberately not `role="radiogroup"`/`"radio"`: that pattern
  * requires arrow-key roving focus between options (WAI-ARIA APG), which
@@ -34,6 +34,7 @@ function SegmentedControl({ label, options, value, onChange }) {
           key={opt.value}
           type="button"
           aria-pressed={opt.value === value}
+          title={opt.title}
           onClick={() => onChange(opt.value)}
           className="sidebar-footer-segment"
         >

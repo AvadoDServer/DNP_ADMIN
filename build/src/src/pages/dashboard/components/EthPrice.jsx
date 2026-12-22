@@ -81,7 +81,6 @@ export default function EthPrice() {
   const value = price[currency];
   const change = price[`${currency}_24h_change`];
   const hasChange = typeof change === "number";
-  const up = hasChange && change >= 0;
 
   const choose = next => {
     setCurrency(next);
@@ -89,22 +88,19 @@ export default function EthPrice() {
   };
 
   return (
-    <section aria-label="Ether price" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <section aria-label="Ether price" className="flex min-h-[56px] flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
       <span className="text-fg-muted">ETH</span>
-      <span className="font-display text-lg font-bold tabular-nums text-fg">{formatPrice(value, currency)}</span>
-      {hasChange && (
-        <span className={cn("tabular-nums", up ? "text-success-text" : "text-danger-text")}>
-          {`${up ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% today`}
-        </span>
-      )}
-      <span role="group" aria-label="Currency" className="ml-auto flex overflow-hidden rounded-full border border-border text-xs font-semibold">
+      <span className="font-semibold tabular-nums text-fg">{formatPrice(value, currency)}</span>
+      {/* Not green or red: on this page those mean the box is fine or has a problem */}
+      {hasChange && <span className="tabular-nums text-fg-muted">{`${change < 0 ? "−" : "+"}${Math.abs(change).toFixed(1)}%`}<span className="sr-only"> today</span></span>}
+      <span role="group" aria-label="Currency" className="ml-auto flex gap-1 text-xs font-semibold">
         {CURRENCIES.map(c => (
           <button
             key={c}
             type="button"
             aria-pressed={currency === c}
             onClick={() => choose(c)}
-            className={cn("px-2.5 py-[0.75rem] sm:py-0.5", currency === c ? "bg-accent text-accent-fg" : "text-fg-muted hover:text-fg")}
+            className={cn("min-h-[40px] rounded-md px-2 sm:min-h-[24px]", currency === c ? "bg-fg/10 text-fg" : "text-fg-muted hover:text-fg")}
           >
             {c.toUpperCase()}
           </button>

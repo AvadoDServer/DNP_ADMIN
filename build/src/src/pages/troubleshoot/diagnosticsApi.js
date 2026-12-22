@@ -14,7 +14,8 @@
  * In mock mode (`yarn dev`, REACT_APP_MOCK_DATA=true) the call is served from
  * that fixture: a healthy box, or with `?mock=teku-down` the box of
  * ticket-0928 (Teku's program stopped, the store unreachable, on Wi-Fi), or
- * with `?mock=old-base` a box on Debian 11 (the note about its base system).
+ * with `?mock=old-base` a box on Debian 11 (the note about its base system), or
+ * with `?mock=syncing` a box whose clients are still catching up.
  */
 
 // The DAPPMANAGER answers within 25 s; the report waits a little longer.
@@ -32,9 +33,11 @@ const loadMock = () =>
   Promise.all([import("../../mockState"), import("health/__tests__/fixtures-diagnostics")]).then(([state, f]) =>
     state.mockScenario() === "teku-down"
       ? f.ticket0928.diagnostics
-      : state.mockScenario() === "old-base"
-        ? { ...f.healthy.diagnostics, host: { ...f.healthy.diagnostics.host, os: "Debian GNU/Linux 11 (bullseye)" } }
-        : f.healthy.diagnostics
+      : state.mockScenario() === "syncing"
+        ? f.syncingDiagnostics
+        : state.mockScenario() === "old-base"
+          ? { ...f.healthy.diagnostics, host: { ...f.healthy.diagnostics.host, os: "Debian GNU/Linux 11 (bullseye)" } }
+          : f.healthy.diagnostics
   );
 
 export function getDiagnostics(kwargs = {}) {
