@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { FiAlertTriangle, FiCheckCircle, FiClock } from "react-icons/fi";
 import Card from "components/ui/Card";
 import AppAvatar from "components/ui/AppAvatar";
 import { StatusDot } from "components/ui/StatusPill";
@@ -95,7 +96,27 @@ function EpochStrip({ progress }) {
   );
 }
 
-function NetworkCard({ network, isAdvanced }) {
+const UPGRADE = {
+  ready: { Icon: FiCheckCircle, icon: "text-success-text", text: "text-fg-muted" },
+  waiting: { Icon: FiClock, icon: "text-fg-subtle", text: "text-fg-muted" },
+  update: { Icon: FiAlertTriangle, icon: "text-warning-text", text: "font-medium text-warning-text" },
+};
+
+/** Is the box ready for Ethereum's next upgrade (health/rules/networkUpgrade.js upgradeReadiness)? */
+function UpgradeLine({ upgrade }) {
+  const { Icon, icon, text } = UPGRADE[upgrade.state];
+  return (
+    <p data-testid="upgrade-line" data-state={upgrade.state} className={cn("mb-0 flex w-full items-start gap-2 text-sm", text)}>
+      <Icon aria-hidden="true" className={cn("mt-0.5 h-4 w-4 flex-shrink-0", icon)} />
+      <span className="min-w-0">
+        {upgrade.text}{" "}
+        {upgrade.action && <Link to="/system/updates" className="ml-2 font-semibold text-accent hover:underline">{upgrade.action}</Link>}
+      </span>
+    </p>
+  );
+}
+
+function NetworkCard({ network, isAdvanced, upgrade }) {
   const { label, summary, parts, progress } = network;
   // Nothing runs here: then a missing client is no alarm
   const idle = parts.every(part => part.rows.every(row => row.state === "stopped" || !row.state));
@@ -113,6 +134,7 @@ function NetworkCard({ network, isAdvanced }) {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3">
         <h2 id={titleId} className="mb-0 font-display text-lg font-bold text-fg">{label}</h2>
         <span className={cn("text-sm font-medium", summary.tone === "success" ? "text-success-text" : TEXT_TONE[summary.tone])}>{summary.text}</span>
+        {upgrade && <UpgradeLine upgrade={upgrade} />}
       </div>
       <ul className="mb-0">
         {rows.map((r, i) => (
@@ -141,8 +163,9 @@ function NetworkCard({ network, isAdvanced }) {
  * when the box has no execution or consensus client.
  *
  * @param {Array} networks stakingNetworks()
+ * @param {object} upgrade upgradeReadiness(), null when there is nothing to say
  */
-export default function StakingPanel({ networks }) {
+export default function StakingPanel({ networks, upgrade = null }) {
   const { isAdvanced } = useMode();
-  return networks.map(n => <NetworkCard key={n.network} network={n} isAdvanced={isAdvanced} />);
+  return networks.map(n => <NetworkCard key={n.network} network={n} isAdvanced={isAdvanced} upgrade={n.network === "mainnet" ? upgrade : null} />);
 }

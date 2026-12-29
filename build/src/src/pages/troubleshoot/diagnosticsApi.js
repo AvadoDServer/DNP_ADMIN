@@ -29,12 +29,24 @@ export const LIGHT = { host: false, network: false, logs: false, clients: true }
 const rpc = () => import("API/rpcMethods").then(m => m.default);
 
 const delay = (value, ms) => new Promise(resolve => setTimeout(() => resolve(value), ms));
+// The healthy box with one client that does not know Ethereum's January upgrade
+const tooOld = (diagnostics, role, forks) => ({ ...diagnostics, clients: diagnostics.clients.map(c => (c.role === role ? { ...c, forks } : c)) });
+// The mock box's apps have versions of their own, and an answer from another
+// version than the installed one does not count (health/rules/networkUpgrade.js)
+const anyVersion = diagnostics => ({
+  ...diagnostics,
+  containers: diagnostics.containers.map(c => (diagnostics.clients.some(x => x.id === c.id) ? { ...c, version: undefined } : c)),
+});
 const loadMock = () =>
   Promise.all([import("../../mockState"), import("health/__tests__/fixtures-diagnostics")]).then(([state, f]) =>
     state.mockScenario() === "teku-down"
       ? f.ticket0928.diagnostics
       : state.mockScenario() === "syncing"
         ? f.syncingDiagnostics
+        : state.mockScenario() === "upgrade-update"
+        ? tooOld(f.healthy.diagnostics, "beacon", { chainId: 1, gloasEpoch: null })
+        : state.mockScenario() === "upgrade-waiting"
+        ? tooOld(f.healthy.diagnostics, "execution", { chainId: 1, lastForkTime: 1767747671 })
         : state.mockScenario() === "stopped"
         ? { ...f.healthy.diagnostics, clients: [], containers: state.mockStoppedContainers }
         : state.mockScenario() === "old-base"
@@ -43,7 +55,7 @@ const loadMock = () =>
   );
 
 export function getDiagnostics(kwargs = {}) {
-  if (import.meta.env.REACT_APP_MOCK_DATA) return loadMock().then(d => delay(d, kwargs.logs === false ? 100 : 1500));
+  if (import.meta.env.REACT_APP_MOCK_DATA) return loadMock().then(d => delay(anyVersion(d), kwargs.logs === false ? 100 : 1500));
   return rpc().then(api => api.getDiagnostics(kwargs));
 }
 

@@ -249,6 +249,11 @@ describe("HealthProvider", () => {
       await waitFor(() => expect(ids()).toContain("network-upgrade"));
     });
 
+    it("from 7 January, with an update in the store", async () => {
+      at(Date.UTC(2027, 0, 8), "0.0.82", tooOld);
+      await waitFor(() => expect(ids()).toContain("network-upgrade-late"));
+    });
+
     it("from 12 January, with no update in the store yet", async () => {
       at(Date.UTC(2027, 0, 13), "0.0.81", tooOld);
       await waitFor(() => expect(ids()).toContain("network-upgrade-soon"));

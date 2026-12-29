@@ -8,6 +8,7 @@ import { getDappnodeStats, getDappmanagerVersionData } from "services/dappnodeSt
 import { getDnpInstalled } from "services/dnpInstalled/selectors";
 import { useHealth } from "health/HealthProvider";
 import { canGetTemperatures } from "health/clients";
+import { upgradeReadiness } from "health/rules/networkUpgrade";
 import { pickTemperatures, useTemperatures } from "../temperatures";
 // Own module
 import VerdictPanel from "./VerdictPanel";
@@ -36,7 +37,7 @@ function Dashboard({
   dappmanagerVersionData = null,
   history,
 }) {
-  const { ready, refreshLostData, packages, chainData, diagnostics, metrics, metricsFetchedAt, checkedAt } = useHealth();
+  const { ready, refreshLostData, packages, chainData, diagnostics, metrics, metricsFetchedAt, checkedAt, updates, storePackages } = useHealth();
 
   // Box temperatures, from DAPPMANAGER 10.0.62 on (none shown before that)
   const temperaturesAllowed =
@@ -59,6 +60,7 @@ function Dashboard({
   }, []);
 
   const networks = ready ? stakingNetworks({ packages, chainData, diagnostics, metrics, metricsFetchedAt, checkedAt }) : [];
+  const upgrade = ready ? upgradeReadiness({ packages, diagnostics, updates, storePackages, now: Date.now() }) : null;
   const inStaking = stakingPackageNames(networks);
 
   // A manifest-less package (e.g. its manifest failed to fetch) is listed too:
@@ -78,7 +80,7 @@ function Dashboard({
             (src/pwa). Closes with "Not now". */}
         <HomeScreenHint />
 
-        <StakingPanel networks={networks} />
+        <StakingPanel networks={networks} upgrade={upgrade} />
 
         <AppsList packages={apps} others={networks.length > 0} ready={ready} onNavigate={to => history.push(to)} />
       </div>

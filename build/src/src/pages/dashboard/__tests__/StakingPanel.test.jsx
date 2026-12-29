@@ -12,10 +12,10 @@ const app = (name, more) => ({ name, running: true, ...more });
 const NIMBUS = "nimbus.avado.dnp.dappnode.eth";
 const NETHERMIND = "avado-dnp-nethermind.public.dappnode.eth";
 
-const renderPanel = snapshot =>
+const renderPanel = (snapshot, upgrade) =>
   render(
     <MemoryRouter>
-      <StakingPanel networks={stakingNetworks(snapshot)} />
+      <StakingPanel networks={stakingNetworks(snapshot)} upgrade={upgrade} />
     </MemoryRouter>
   );
 const rowWith = text => screen.getAllByTestId("staking-row").find(r => r.textContent.includes(text));
@@ -65,5 +65,21 @@ describe("StakingPanel", () => {
     expect(cells.children).toHaveLength(32);
     // Two rows of 16 on a phone
     expect(cells.style.getPropertyValue("--epoch-cols-narrow")).toBe("16");
+  });
+
+  it("the upgrade line is in the mainnet card only", () => {
+    const packages = [app(NIMBUS), app(NETHERMIND), app("teku-gnosis.avado.dnp.dappnode.eth")];
+    const { unmount } = renderPanel({ packages }, { state: "ready", text: "Ready for Ethereum's January upgrades" });
+    expect(screen.getAllByTestId("upgrade-line")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "Ethereum mainnet" })).getByText("Ready for Ethereum's January upgrades")).toBeInTheDocument();
+    unmount();
+    renderPanel({ packages });
+    expect(screen.queryByTestId("upgrade-line")).not.toBeInTheDocument();
+  });
+
+  it("an app that needs an update links to the updates", () => {
+    renderPanel({ packages: [app(NIMBUS), app(NETHERMIND)] }, { state: "update", text: "Not ready for 7 January", action: "Update Nimbus" });
+    expect(screen.getByTestId("upgrade-line")).toHaveTextContent("Not ready for 7 January");
+    expect(screen.getByRole("link", { name: "Update Nimbus" })).toHaveAttribute("href", "/system/updates");
   });
 });
