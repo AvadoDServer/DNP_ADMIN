@@ -67,6 +67,8 @@ const lostData = [
 // "hot" (a box running hot, see mockTemperatures), "clock-off" (a box whose
 // clock was 52 minutes fast when it started, see mockClock),
 // "staker" (a healthy staking box), "syncing" (that box still catching up),
+// "upgrade-update" and "upgrade-waiting" (that box with a Nimbus too old for
+// Ethereum's January upgrades, or a Nethermind whose update is not out yet),
 // "stopped" (many apps, almost all stopped) and "new" (nothing installed yet):
 // see scenarioPackages in mockPackages.js.
 export function mockScenario() {

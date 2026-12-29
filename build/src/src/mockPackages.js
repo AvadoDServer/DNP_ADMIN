@@ -252,6 +252,10 @@ const stoppedApps = [
 /** The box of a scenario, or null for the usual mock box. */
 export function scenarioPackages(scenario, core) {
   if (scenario === "staker" || scenario === "syncing") return [...core, ...stakerApps];
+  // An older Nimbus, for which the store has an update
+  if (scenario === "upgrade-update") return [...core, ...stakerApps.map(p => (p.name.startsWith("nimbus.") ? { ...p, version: "0.0.56" } : p))];
+  // Nethermind as the store has it, without the upgrade's date
+  if (scenario === "upgrade-waiting") return [...core, ...stakerApps];
   if (scenario === "stopped") return [...core, ...stoppedApps];
   if (scenario === "new") return core;
   return null;

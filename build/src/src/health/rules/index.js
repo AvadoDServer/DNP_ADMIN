@@ -22,6 +22,8 @@ import { networkUpgrade } from "./networkUpgrade";
 export const ALL_RULES = [
   appStopped, appRestarting, coreAppDown,
   consensusWithoutExecution, executionWithoutConsensus, monitoringMissing, metricsUnavailable, monitoringStopped,
+  // Before the updates in general: it has a date
+  networkUpgrade,
   updatesAvailable, coreUpdateAvailable, autoupdateOff, storeUnreachable, updateBlocked,
   feeRecipientMissing, twoValidatorClients,
   remoteAccessMissing,
@@ -33,5 +35,4 @@ export const ALL_RULES = [
   clockOff,
   oldBaseSystem,
   processDown, appOomKilled, appCrashLooping,
-  networkUpgrade,
 ];

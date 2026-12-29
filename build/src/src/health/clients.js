@@ -316,6 +316,9 @@ const versionAtLeast = (version, since) => {
   return true;
 };
 
+/** True only for a readable version below `since` */
+export const versionBefore = (version, since) => Boolean(versionParts(version)) && !versionAtLeast(version, since);
+
 function tekuStorageMode(pkg) {
   const m = envOf(pkg, "EXTRA_OPTS").match(/--data-storage-mode(?:=|\s+)(archive|prune|minimal)\b/i);
   if (m) {
